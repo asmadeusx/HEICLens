@@ -63,7 +63,6 @@ jobs:
           Copy-Item LICENSE, README.md $stage
           Copy-Item third_party/LICENSES $stage/LICENSES -Recurse
           Compress-Archive $stage "dist/HEICLens-v$v-win-x64.zip"
-          Copy-Item "dist/HEICLens-v$v-win-x64.zip" "dist/HEICLens-win-x64.zip"
           Get-ChildItem dist/*.zip | ForEach-Object {
             "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content dist/SHA256SUMS.txt
@@ -83,5 +82,4 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/HEICLens-v*-win-x64.zip
-            dist/HEICLens-win-x64.zip
             dist/SHA256SUMS.txt

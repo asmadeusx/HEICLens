@@ -19,8 +19,11 @@
         const j = await r.json();
         tag = j.tag_name || '';
         date = (j.published_at || '').slice(0, 10);
+        // точная ссылка на версионный архив: HEICLens-v<...>-win-x64.zip
+        const asset = (j.assets || []).find(a => /^HEICLens-v.*\.zip$/.test(a.name));
+        if (asset) document.getElementById('downloadBtn').href = asset.browser_download_url;
       }
-    } catch { /* offline / rate limit */ }
+    } catch { /* offline / rate limit → кнопка остаётся на /releases/latest */ }
     if (!tag) {
       try {
         const j = await (await fetch('version.json')).json();
