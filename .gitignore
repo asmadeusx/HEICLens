@@ -14,3 +14,6 @@ frontend/dist/*
 
 # scaffold
 init-structure.ps1
+
+# test fixture: скачивается scripts/get-fixture.ps1, в репозитории не хранится
+testdata/sample.heic

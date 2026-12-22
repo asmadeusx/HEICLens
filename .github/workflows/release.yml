@@ -38,6 +38,7 @@ jobs:
           ./scripts/get-magick.ps1
           $f = & build/bin/magick/magick.exe -list format
           if (-not ($f | Select-String 'HEIC')) { throw 'No HEIC delegate!' }
+                    ./scripts/get-fixture.ps1
           & build/bin/magick/magick.exe "testdata/sample.heic[0]" "$env:TEMP\smoke.jpg"
           if (-not (Test-Path "$env:TEMP\smoke.jpg")) { throw 'Conversion failed' }
 
