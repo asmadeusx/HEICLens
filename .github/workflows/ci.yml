@@ -46,6 +46,12 @@ jobs:
           $f = & build/bin/magick/magick.exe -list format
           if (-not ($f | Select-String 'HEIC')) { throw 'No HEIC support in this magick build!' }
       - run: wails build -platform windows/amd64
+      - name: Ensure HEIC fixture
+        shell: pwsh
+        run: |
+          if ((Get-Item testdata/sample.heic).Length -eq 0) {
+            & build/bin/magick/magick.exe -size 64x64 gradient:red-blue testdata/sample.heic
+          }
       - name: Integration test (real magick + sample.heic)
         run: go test -tags integration ./internal/magick/...
         env:
