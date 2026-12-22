@@ -1,0 +1,16 @@
+# build artifacts
+build/bin/
+dist/
+*.exe
+
+# frontend
+frontend/node_modules/
+frontend/dist/*
+!frontend/dist/.gitkeep
+
+# runtime
+.cache/
+*.db
+
+# scaffold
+init-structure.ps1

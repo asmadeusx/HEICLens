@@ -1,0 +1,57 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: true }
+      - name: Version consistency
+        shell: pwsh
+        run: ./scripts/bump-version.ps1 -Check
+      - run: go vet ./...
+      - run: go test ./...
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm install
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  build-smoke:
+    needs: [checks, frontend]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+      - name: Get ImageMagick
+        shell: pwsh
+        run: ./scripts/get-magick.ps1
+      - name: HEIC delegate present
+        shell: pwsh
+        run: |
+          $f = & build/bin/magick/magick.exe -list format
+          if (-not ($f | Select-String 'HEIC')) { throw 'No HEIC support in this magick build!' }
+      - run: wails build -platform windows/amd64
+      - name: Integration test (real magick + sample.heic)
+        run: go test -tags integration ./internal/magick/...
+        env:
+          HEICLENS_MAGICK: ${{ github.workspace }}\build\bin\magick\magick.exe
+      - name: Smoke --version
+        shell: pwsh
+        run: |
+          $out = & build/bin/HEICLens.exe --version
+          if ($out -notmatch '^\d+\.\d+\.\d+') { throw "Bad version output: $out" }

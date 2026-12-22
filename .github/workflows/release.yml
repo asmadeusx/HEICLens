@@ -1,0 +1,76 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions: { contents: write }
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod, cache: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+
+      - name: Tag must match VERSION
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag != VERSION (v$v)" }
+          ./scripts/bump-version.ps1 -Check
+
+      - run: go test ./...
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+
+      - name: Build
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          $pkg = "heiclens/internal/version"
+          $ld = "-X $pkg.Version=$v -X $pkg.Commit=$('${{ github.sha }}'.Substring(0,7)) -X $pkg.Date=$(Get-Date -Format yyyy-MM-dd)"
+          wails build -platform windows/amd64 -clean -ldflags $ld
+
+      - name: Get ImageMagick + verify HEIC
+        shell: pwsh
+        run: |
+          ./scripts/get-magick.ps1
+          $f = & build/bin/magick/magick.exe -list format
+          if (-not ($f | Select-String 'HEIC')) { throw 'No HEIC delegate!' }
+          & build/bin/magick/magick.exe "testdata/sample.heic[0]" "$env:TEMP\smoke.jpg"
+          if (-not (Test-Path "$env:TEMP\smoke.jpg")) { throw 'Conversion failed' }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          $stage = "dist/HEICLens"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item build/bin/HEICLens.exe $stage
+          Copy-Item build/bin/magick $stage/magick -Recurse
+          Copy-Item LICENSE, README.md $stage
+          Copy-Item third_party/LICENSES $stage/LICENSES -Recurse
+          Compress-Archive $stage "dist/HEICLens-v$v-win-x64.zip"
+          Copy-Item "dist/HEICLens-v$v-win-x64.zip" "dist/HEICLens-win-x64.zip"
+          Get-ChildItem dist/*.zip | ForEach-Object {
+            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content dist/SHA256SUMS.txt
+
+      - name: Release notes from CHANGELOG
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          $cl = Get-Content CHANGELOG.md -Raw
+          $m = [regex]::Match($cl, "(?ms)^## \[$([regex]::Escape($v))\][^\n]*\n(.*?)(?=^## \[|\z)")
+          if (-not $m.Success) { throw "No CHANGELOG section for $v" }
+          $m.Groups[1].Value.Trim() | Set-Content dist/notes.md
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          body_path: dist/notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            dist/HEICLens-v*-win-x64.zip
+            dist/HEICLens-win-x64.zip
+            dist/SHA256SUMS.txt

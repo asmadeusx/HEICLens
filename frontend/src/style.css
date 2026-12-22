@@ -1,0 +1,5 @@
+:root { color-scheme: dark; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #121212; color: #e6e6e6; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; }
+main { padding: 24px; }
+button { cursor: pointer; }
