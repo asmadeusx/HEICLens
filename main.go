@@ -23,7 +23,7 @@ func main() {
 		return
 	}
 
-	app := NewApp()
+	app := NewApp(exeDir())
 
 	if err := wails.Run(&options.App{
 		Title:            "HEICLens",
@@ -32,8 +32,9 @@ func main() {
 		MinWidth:         800,
 		MinHeight:        600,
 		BackgroundColour: &options.RGBA{R: 18, G: 18, B: 18, A: 255},
-		AssetServer:      &assetserver.Options{Assets: assets},
+		AssetServer:      &assetserver.Options{Assets: assets, Handler: app.CacheHandler()},
 		OnStartup:        app.startup,
+		OnShutdown:       app.shutdown,
 		Bind:             []interface{}{app},
 	}); err != nil {
 		log.Fatal(err)

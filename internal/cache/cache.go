@@ -99,6 +99,9 @@ func (s *Store) Purge(olderThan time.Duration) (int, error) {
 		files = append(files, p)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 
 	for _, p := range files {
 		_ = os.Remove(p)
