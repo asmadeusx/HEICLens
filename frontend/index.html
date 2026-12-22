@@ -14,7 +14,22 @@
     </div>
     <div class="header-actions">
       <button id="themeToggle" class="icon-btn" title="">☀</button>
-      <button id="langToggle" data-i18n="lang.toggle">EN</button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="flag-btn" data-lang="ru" title="Русский" aria-label="Русский">
+          <svg viewBox="0 0 9 6" width="22" height="14" aria-hidden="true">
+            <rect width="9" height="2" fill="#fff"/><rect y="2" width="9" height="2" fill="#0039a6"/><rect y="4" width="9" height="2" fill="#d52b1e"/>
+          </svg>
+        </button>
+        <button class="flag-btn" data-lang="en" title="English" aria-label="English">
+          <svg viewBox="0 0 9 6" width="22" height="14" aria-hidden="true">
+            <rect width="9" height="6" fill="#012169"/>
+            <path d="M0,0 L9,6 M9,0 L0,6" stroke="#fff" stroke-width="1.2"/>
+            <path d="M0,0 L9,6 M9,0 L0,6" stroke="#c8102e" stroke-width="0.5"/>
+            <path d="M4.5,0 V6 M0,3 H9" stroke="#fff" stroke-width="1.6"/>
+            <path d="M4.5,0 V6 M0,3 H9" stroke="#c8102e" stroke-width="0.9"/>
+          </svg>
+        </button>
+      </div>
       <button id="updateBtn" class="hidden">
         <span class="dot"></span><span data-i18n="update.available">Обновление</span>
       </button>
@@ -23,6 +38,10 @@
   </header>
 
   <main id="dropzone" class="dropzone">
+    <div id="spinner" class="spinner hidden" aria-hidden="true">
+      <div class="ring"></div>
+      <span data-i18n="loading">Загрузка…</span>
+    </div>
     <p class="hint" data-i18n="drop.hint">Перетащи .heic сюда или открой файл</p>
     <button id="openBtn" data-i18n="open.btn">Открыть файл…</button>
     <img id="viewer" class="hidden" alt="" />

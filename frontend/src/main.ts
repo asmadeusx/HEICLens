@@ -1,4 +1,4 @@
-import { applyI18n, t, toggleLang } from './i18n';
+import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
@@ -21,12 +21,21 @@ function syncTheme() {
 syncTheme();
 $('themeToggle').addEventListener('click', () => { toggleTheme(); syncTheme(); });
 
-// --- язык ---
-$('langToggle').addEventListener('click', () => {
-  toggleLang();
-  document.title = t('app.title');
-  syncTheme();
+// --- язык (флаги) ---
+function syncLangFlags() {
+  document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.lang === getLang());
+  });
+}
+document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    setLang((btn.dataset.lang === 'en' ? 'en' : 'ru') as 'ru' | 'en');
+    document.title = t('app.title');
+    syncTheme();
+    syncLangFlags();
+  });
 });
+syncLangFlags();
 
 // --- просмотр ---
 let current: main.OpenResult | null = null;
@@ -56,8 +65,18 @@ $('openBtn').addEventListener('click', async () => {
   if (path) void open(path);
 });
 
+let spinnerTimer: number | undefined;
+function showSpinnerDelayed() {
+  spinnerTimer = window.setTimeout(() => $('spinner').classList.remove('hidden'), 150);
+}
+function hideSpinner() {
+  if (spinnerTimer) { clearTimeout(spinnerTimer); spinnerTimer = undefined; }
+  $('spinner').classList.add('hidden');
+}
+
 async function open(path: string) {
   hideError();
+  showSpinnerDelayed();
   try {
     current = await OpenHEIC(path);
     viewer.src = current.imageUrl;
@@ -67,6 +86,8 @@ async function open(path: string) {
     updateCounter();
   } catch (e) {
     showError(localizeError(e));
+  } finally {
+    hideSpinner();
   }
 }
 

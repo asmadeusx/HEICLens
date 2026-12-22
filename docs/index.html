@@ -13,7 +13,22 @@
       <img src="assets/icons/heiclens_512px.svg" alt="" width="28" height="28" />
       <span>HEICLens</span>
     </div>
-    <button id="langToggle" class="btn ghost" data-i18n="lang.toggle">EN</button>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="flag-btn" data-lang="ru" title="Русский" aria-label="Русский">
+        <svg viewBox="0 0 9 6" width="22" height="14" aria-hidden="true">
+          <rect width="9" height="2" fill="#fff"/><rect y="2" width="9" height="2" fill="#0039a6"/><rect y="4" width="9" height="2" fill="#d52b1e"/>
+        </svg>
+      </button>
+      <button class="flag-btn" data-lang="en" title="English" aria-label="English">
+        <svg viewBox="0 0 9 6" width="22" height="14" aria-hidden="true">
+          <rect width="9" height="6" fill="#012169"/>
+          <path d="M0,0 L9,6 M9,0 L0,6" stroke="#fff" stroke-width="1.2"/>
+          <path d="M0,0 L9,6 M9,0 L0,6" stroke="#c8102e" stroke-width="0.5"/>
+          <path d="M4.5,0 V6 M0,3 H9" stroke="#fff" stroke-width="1.6"/>
+          <path d="M4.5,0 V6 M0,3 H9" stroke="#c8102e" stroke-width="0.9"/>
+        </svg>
+      </button>
+    </div>
   </header>
 
   <section class="hero">

@@ -1,14 +1,19 @@
 // Переключатель языка + живая версия (GitHub API, fallback на version.json).
 (function () {
   const i18n = window.HEICLensI18n;
-  const btn = document.getElementById('langToggle');
-
+  function syncFlags() {
+    document.querySelectorAll('.flag-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.lang === i18n.lang);
+    });
+  }
   function sync() {
     i18n.apply();
-    btn.textContent = i18n.t('lang.toggle');
     document.title = i18n.t('page.title');
+    syncFlags();
   }
-  btn.addEventListener('click', () => { i18n.toggle(); sync(); });
+  document.querySelectorAll('.flag-btn').forEach(b => {
+    b.addEventListener('click', () => { i18n.setLang(b.dataset.lang); sync(); });
+  });
   sync();
 
   (async () => {
