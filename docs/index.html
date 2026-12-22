@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HEICLens</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icons/heiclens_512px.svg" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="assets/icons/heiclens_512px.svg" alt="" width="28" height="28" />
+      <span>HEICLens</span>
+    </div>
+    <button id="langToggle" class="btn ghost" data-i18n="lang.toggle">EN</button>
+  </header>
+
+  <section class="hero">
+    <h1 data-i18n="hero.tagline">Портативный просмотр HEIC для Windows. Без Store, кодеков и боли.</h1>
+    <p class="cta">
+      <a class="btn primary"
+         href="https://github.com/asmadeusx/HEICLens/releases/latest/download/HEICLens-win-x64.zip"
+         data-i18n="hero.download">Скачать для Windows</a>
+      <span class="version"><span data-i18n="hero.version">Версия</span>: <span id="version">…</span></span>
+    </p>
+    <img src="assets/img/screenshot.png" alt="HEICLens" />
+  </section>
+
+  <section class="features">
+    <h2 data-i18n="features.title">Возможности</h2>
+    <div class="grid">
+      <div class="card"><h3 data-i18n="features.f1t"></h3><p data-i18n="features.f1"></p></div>
+      <div class="card"><h3 data-i18n="features.f2t"></h3><p data-i18n="features.f2"></p></div>
+      <div class="card"><h3 data-i18n="features.f3t"></h3><p data-i18n="features.f3"></p></div>
+      <div class="card"><h3 data-i18n="features.f4t"></h3><p data-i18n="features.f4"></p></div>
+      <div class="card"><h3 data-i18n="features.f5t"></h3><p data-i18n="features.f5"></p></div>
+      <div class="card"><h3 data-i18n="features.f6t"></h3><p data-i18n="features.f6"></p></div>
+    </div>
+  </section>
+
+  <section class="how">
+    <h2 data-i18n="how.title">Как это работает</h2>
+    <p data-i18n="how.p1"></p>
+    <p data-i18n="how.p2"></p>
+  </section>
+
+  <section class="faq">
+    <h2 data-i18n="faq.title">FAQ</h2>
+    <details><summary data-i18n="faq.q1"></summary><p data-i18n="faq.a1"></p></details>
+    <details><summary data-i18n="faq.q2"></summary><p data-i18n="faq.a2"></p></details>
+    <details><summary data-i18n="faq.q3"></summary><p data-i18n="faq.a3"></p></details>
+  </section>
+
+  <footer>
+    <span>HEICLens · <span id="footVersion"></span></span>
+    <span data-i18n="footer.icon"></span>
+    <a href="https://github.com/asmadeusx/HEICLens" rel="noopener">GitHub</a>
+  </footer>
+
+  <script src="assets/js/i18n.js"></script>
+  <script src="assets/js/main.js"></script>
+</body>
+</html>

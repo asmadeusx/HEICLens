@@ -4,60 +4,61 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>HEICLens</title>
-  <link rel="stylesheet" href="/src/style.css" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/heiclens_512px.svg" />
+  <link rel="stylesheet" href="assets/css/style.css" />
 </head>
-<body data-theme="dark">
-  <header>
+<body>
+  <header class="top">
     <div class="brand">
-      <img src="/assets/icon.svg" alt="" width="28" height="28" />
-      <h1>HEICLens</h1>
+      <img src="assets/icons/heiclens_512px.svg" alt="" width="28" height="28" />
+      <span>HEICLens</span>
     </div>
-    <div class="header-actions">
-      <button id="themeToggle" class="icon-btn" title="">☀</button>
-      <button id="langToggle" data-i18n="lang.toggle">EN</button>
-      <button id="updateBtn" class="hidden">
-        <span class="dot"></span><span data-i18n="update.available">Обновление</span>
-      </button>
-      <button id="aboutBtn" data-i18n="about.title">О программе</button>
-    </div>
+    <button id="langToggle" class="btn ghost" data-i18n="lang.toggle">EN</button>
   </header>
 
-  <main id="dropzone" class="dropzone">
-    <p class="hint" data-i18n="drop.hint">Перетащи .heic сюда или открой файл</p>
-    <button id="openBtn" data-i18n="open.btn">Открыть файл…</button>
-    <img id="viewer" class="hidden" alt="" />
-    <div id="viewerNav" class="hidden">
-      <button id="prevBtn" class="nav-btn">‹</button>
-      <span id="counter"></span>
-      <button id="nextBtn" class="nav-btn">›</button>
+  <section class="hero">
+    <h1 data-i18n="hero.tagline">Портативный просмотр HEIC для Windows. Без Store, кодеков и боли.</h1>
+    <p class="cta">
+      <a class="btn primary"
+         href="https://github.com/asmadeusx/HEICLens/releases/latest/download/HEICLens-win-x64.zip"
+         data-i18n="hero.download">Скачать для Windows</a>
+      <span class="version"><span data-i18n="hero.version">Версия</span>: <span id="version">…</span></span>
+    </p>
+    <img src="assets/img/screenshot.png" alt="HEICLens" />
+  </section>
+
+  <section class="features">
+    <h2 data-i18n="features.title">Возможности</h2>
+    <div class="grid">
+      <div class="card"><h3 data-i18n="features.f1t"></h3><p data-i18n="features.f1"></p></div>
+      <div class="card"><h3 data-i18n="features.f2t"></h3><p data-i18n="features.f2"></p></div>
+      <div class="card"><h3 data-i18n="features.f3t"></h3><p data-i18n="features.f3"></p></div>
+      <div class="card"><h3 data-i18n="features.f4t"></h3><p data-i18n="features.f4"></p></div>
+      <div class="card"><h3 data-i18n="features.f5t"></h3><p data-i18n="features.f5"></p></div>
+      <div class="card"><h3 data-i18n="features.f6t"></h3><p data-i18n="features.f6"></p></div>
     </div>
-    <p id="error" class="error hidden"></p>
-  </main>
+  </section>
+
+  <section class="how">
+    <h2 data-i18n="how.title">Как это работает</h2>
+    <p data-i18n="how.p1"></p>
+    <p data-i18n="how.p2"></p>
+  </section>
+
+  <section class="faq">
+    <h2 data-i18n="faq.title">FAQ</h2>
+    <details><summary data-i18n="faq.q1"></summary><p data-i18n="faq.a1"></p></details>
+    <details><summary data-i18n="faq.q2"></summary><p data-i18n="faq.a2"></p></details>
+    <details><summary data-i18n="faq.q3"></summary><p data-i18n="faq.a3"></p></details>
+  </section>
 
   <footer>
-    <span id="appVersion">v…</span>
-    <span>·</span>
-    <a href="https://github.com/asmadeusx/HEICLens" target="_blank" rel="noopener">GitHub</a>
+    <span>HEICLens · <span id="footVersion"></span></span>
+    <span data-i18n="footer.icon"></span>
+    <a href="https://github.com/asmadeusx/HEICLens" rel="noopener">GitHub</a>
   </footer>
 
-  <dialog id="updateDlg">
-    <h3><span data-i18n="update.available"></span>: <span id="dlgLatest"></span></h3>
-    <pre id="dlgNotes"></pre>
-    <div class="dlg-actions">
-      <a id="dlgDownload" class="btn" target="_blank" rel="noopener" data-i18n="update.download">Скачать</a>
-      <button id="dlgClose">✕</button>
-    </div>
-  </dialog>
-
-  <dialog id="aboutDlg">
-    <h3 data-i18n="about.title">О программе</h3>
-    <p><b>HEICLens</b> — <span data-i18n="app.subtitle"></span></p>
-    <p><span data-i18n="about.version"></span>: <span id="aboutVer"></span> (<span id="aboutDate"></span>)</p>
-    <p><small data-i18n="about.iconCredit"></small></p>
-    <p><small>Commit: <code id="aboutCommit"></code></small></p>
-    <button id="aboutClose">✕</button>
-  </dialog>
-
-  <script type="module" src="/src/main.ts"></script>
+  <script src="assets/js/i18n.js"></script>
+  <script src="assets/js/main.js"></script>
 </body>
 </html>
