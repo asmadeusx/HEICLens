@@ -14,16 +14,19 @@
   (async () => {
     let tag = '', date = '';
     try {
-      const r = await fetch('https://api.github.com/repos/asmadeusx/HEICLens/releases/latest');
+      // /releases/latest игнорирует pre-release — берём список и первый (свежий) релиз
+      const r = await fetch('https://api.github.com/repos/asmadeusx/HEICLens/releases?per_page=1');
       if (r.ok) {
-        const j = await r.json();
-        tag = j.tag_name || '';
-        date = (j.published_at || '').slice(0, 10);
-        // точная ссылка на версионный архив: HEICLens-v<...>-win-x64.zip
-        const asset = (j.assets || []).find(a => /^HEICLens-v.*\.zip$/.test(a.name));
-        if (asset) document.getElementById('downloadBtn').href = asset.browser_download_url;
+        const [rel] = await r.json();
+        if (rel && !rel.draft) {
+          tag = rel.tag_name || '';
+          date = (rel.published_at || '').slice(0, 10);
+          // точная ссылка на версионный архив: HEICLens-v<...>-win-x64.zip
+          const asset = (rel.assets || []).find(a => /^HEICLens-v.*\.zip$/.test(a.name));
+          if (asset) document.getElementById('downloadBtn').href = asset.browser_download_url;
+        }
       }
-    } catch { /* offline / rate limit → кнопка остаётся на /releases/latest */ }
+    } catch { /* offline / rate limit → кнопка остаётся на /releases */ }
     if (!tag) {
       try {
         const j = await (await fetch('version.json')).json();

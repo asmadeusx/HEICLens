@@ -79,7 +79,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           body_path: dist/notes.md
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(github.ref_name, '-') || startsWith(github.ref_name, 'v0.') }}
           files: |
             dist/HEICLens-v*-win-x64.zip
             dist/SHA256SUMS.txt
