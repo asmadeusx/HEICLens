@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha1"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -199,7 +200,15 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 		}
 	}
 
-	res := &OpenResult{ImageURL: "/cache/" + filepath.Base(out), Name: fi.Name(), Index: -1}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		return nil, &appError{Code: "convertFailed", Detail: err.Error()}
+	}
+	res := &OpenResult{
+		ImageURL: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data),
+		Name:     fi.Name(),
+		Index:    -1,
+	}
 	if items, err := gallery.List(filepath.Dir(path)); err == nil {
 		res.Prev, res.Next, res.Index, res.Total = gallery.Nav(items, path)
 	}
@@ -209,27 +218,4 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 func cacheName(path string, fi os.FileInfo) string {
 	h := sha1.Sum(fmt.Appendf(nil, "%s|%d|%d", path, fi.ModTime().Unix(), fi.Size()))
 	return hex.EncodeToString(h[:8])
-}
-
-type cacheHandler struct{ dir string }
-
-func (h cacheHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimPrefix(r.URL.Path, "/cache/")
-	if name == "" || filepath.Base(name) != name {
-		http.NotFound(w, r)
-		return
-	}
-	p := filepath.Join(h.dir, name)
-	if fi, err := os.Stat(p); err != nil || fi.IsDir() {
-		http.NotFound(w, r)
-		return
-	}
-	http.ServeFile(w, r, p)
-}
-
-func (a *App) CacheHandler() http.Handler {
-	if a.store == nil {
-		return nil
-	}
-	return cacheHandler{dir: a.store.Dir()}
 }

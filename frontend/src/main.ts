@@ -4,7 +4,7 @@ import { checkForUpdates } from './update';
 import { localizeError } from './errors';
 import { OpenHEIC, GetVersion, OpenFileDialog } from '../wailsjs/go/main/App';
 import type { main } from '../wailsjs/go/models';
-import { EventsOn } from '../wailsjs/runtime/runtime';
+import { OnFileDrop } from '../wailsjs/runtime/runtime';
 
 applyI18n();
 document.title = t('app.title');
@@ -40,10 +40,10 @@ const errEl = $('error');
 ['dragleave', 'drop'].forEach(ev =>
   dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('hover'); }));
 
-// Пути файлов приходят нативным событием Wails (EnableFileDrop в main.go).
-EventsOn('WailsFileDrop', (paths: string[]) => {
+// Нативный drag&drop: рантайм Wails отдаёт реальные пути (EnableFileDrop в main.go).
+OnFileDrop((_x, _y, paths) => {
   if (paths && paths.length > 0) void open(paths[0]);
-});
+}, false);
 
 // Кнопка открытия: вызывает Go-метод через биндинг.
 $('openBtn').addEventListener('click', async () => {

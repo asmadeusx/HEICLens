@@ -31,7 +31,7 @@ func main() {
 		MinWidth:         800,
 		MinHeight:        600,
 		BackgroundColour: &options.RGBA{R: 18, G: 18, B: 18, A: 255},
-		AssetServer:      &assetserver.Options{Assets: assets, Handler: app.CacheHandler()},
+		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
 		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true},
