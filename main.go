@@ -24,7 +24,12 @@ func main() {
 
 	app := NewApp(exeDir())
 
+	debug := options.Debug{
+		OpenInspectorOnStartup: os.Getenv("HEICLENS_DEVTOOLS") == "1",
+	}
+
 	if err := wails.Run(&options.App{
+		Debug:            debug,
 		Title:            "HEICLens",
 		Width:            1100,
 		Height:           750,

@@ -50,7 +50,9 @@ func Find() (string, error) {
 
 // HasHEIC — есть ли у сборки делегат HEIC.
 func HasHEIC(magickPath string) bool {
-	out, err := exec.Command(magickPath, "-list", "format").Output()
+	cmd := exec.Command(magickPath, "-list", "format")
+	hideWindow(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return false
 	}
@@ -65,7 +67,9 @@ func Convert(magickPath, src, dst string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	out, err := exec.CommandContext(ctx, magickPath, src+"[0]", "-quality", "92", dst).CombinedOutput()
+	cmd := exec.CommandContext(ctx, magickPath, src+"[0]", "-quality", "92", dst)
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return &Error{Code: ErrCodeConvert, Detail: fmt.Sprintf("%v: %s", err, strings.TrimSpace(string(out)))}
 	}

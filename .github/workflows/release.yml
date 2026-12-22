@@ -62,7 +62,7 @@ jobs:
           Copy-Item build/bin/magick $stage/magick -Recurse
           Copy-Item LICENSE, README.md $stage
           Copy-Item third_party/LICENSES $stage/LICENSES -Recurse
-          Compress-Archive $stage "dist/HEICLens-v$v-win-x64.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist/HEICLens-v$v-win-x64.zip"
           Get-ChildItem dist/*.zip | ForEach-Object {
             "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content dist/SHA256SUMS.txt
