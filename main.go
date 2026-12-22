@@ -17,7 +17,6 @@ import (
 var assets embed.FS
 
 func main() {
-	// Для CI smoke-теста: печатаем версию до запуска GUI.
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Println(version.Version)
 		return
@@ -35,6 +34,7 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: assets, Handler: app.CacheHandler()},
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
+		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true},
 		Bind:             []interface{}{app},
 	}); err != nil {
 		log.Fatal(err)

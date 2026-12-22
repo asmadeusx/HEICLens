@@ -2,8 +2,9 @@ import { applyI18n, t, toggleLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog } from '../wailsjs/go/main/App';
 import type { main } from '../wailsjs/go/models';
+import { EventsOn } from '../wailsjs/runtime/runtime';
 
 applyI18n();
 document.title = t('app.title');
@@ -39,12 +40,15 @@ const errEl = $('error');
 ['dragleave', 'drop'].forEach(ev =>
   dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('hover'); }));
 
-dropzone.addEventListener('drop', e => {
-  e.preventDefault();
-  const f = e.dataTransfer?.files?.[0];
-  const path = (f as unknown as { path?: string })?.path;
-  if (!path) { showError(t('error.fileNotFound')); return; }
-  void open(path);
+// Пути файлов приходят нативным событием Wails (EnableFileDrop в main.go).
+EventsOn('WailsFileDrop', (paths: string[]) => {
+  if (paths && paths.length > 0) void open(paths[0]);
+});
+
+// Кнопка открытия: вызывает Go-метод через биндинг.
+$('openBtn').addEventListener('click', async () => {
+  const path = await OpenFileDialog();
+  if (path) void open(path);
 });
 
 async function open(path: string) {

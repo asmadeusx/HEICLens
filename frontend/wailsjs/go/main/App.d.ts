@@ -9,4 +9,6 @@ export function CheckUpdate():Promise<main.UpdateInfo>;
 
 export function GetVersion():Promise<main.VersionInfo>;
 
+export function OpenFileDialog():Promise<string>;
+
 export function OpenHEIC(arg1:string):Promise<main.OpenResult>;

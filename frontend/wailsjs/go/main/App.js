@@ -14,6 +14,10 @@ export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
 }
 
+export function OpenFileDialog() {
+  return window['go']['main']['App']['OpenFileDialog']();
+}
+
 export function OpenHEIC(arg1) {
   return window['go']['main']['App']['OpenHEIC'](arg1);
 }

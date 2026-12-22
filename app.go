@@ -17,9 +17,10 @@ import (
 	"heiclens/internal/gallery"
 	"heiclens/internal/magick"
 	"heiclens/internal/version"
+
+	runtime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// appError — код ошибки для i18n на фронтенде (message = "code: detail").
 type appError struct {
 	Code   string
 	Detail string
@@ -55,7 +56,7 @@ func exeDir() string {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	if a.store != nil {
-		_, _ = a.store.Purge(7 * 24 * time.Hour) // автоочистка кэша старше недели
+		_, _ = a.store.Purge(7 * 24 * time.Hour)
 	}
 }
 
@@ -73,6 +74,16 @@ type VersionInfo struct {
 
 func (a *App) GetVersion() VersionInfo {
 	return VersionInfo{Version: version.Version, Commit: version.Commit, Date: version.Date}
+}
+
+// OpenFileDialog открывает системный диалог выбора файла (HEIC/HEIF/AVIF).
+func (a *App) OpenFileDialog() (string, error) {
+	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Open HEIC/HEIF/AVIF",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "HEIC/HEIF/AVIF", Pattern: "*.heic;*.heif;*.avif"},
+		},
+	})
 }
 
 type UpdateInfo struct {
@@ -130,7 +141,6 @@ func (a *App) CheckUpdate() UpdateInfo {
 	return UpdateInfo{HasUpdate: true, Latest: latest, DownloadURL: zip, Notes: rel.Body}
 }
 
-// isNewer — минимальный semver-сравнитель только для X.Y.Z.
 func isNewer(remote, local string) bool {
 	r := parseSemver(remote)
 	l := parseSemver(local)
@@ -162,7 +172,6 @@ type OpenResult struct {
 	Total    int    `json:"total"`
 }
 
-// OpenHEIC конвертирует файл (или берёт из кэша) и возвращает картинку + соседей для навигации.
 func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 	if a.startErr != nil {
 		return nil, &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
@@ -202,12 +211,11 @@ func cacheName(path string, fi os.FileInfo) string {
 	return hex.EncodeToString(h[:8])
 }
 
-// cacheHandler отдаёт сконвертированные файлы WebView по пути /cache/*.
 type cacheHandler struct{ dir string }
 
 func (h cacheHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/cache/")
-	if name == "" || filepath.Base(name) != name { // защита от path traversal
+	if name == "" || filepath.Base(name) != name {
 		http.NotFound(w, r)
 		return
 	}
@@ -219,7 +227,6 @@ func (h cacheHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, p)
 }
 
-// CacheHandler — fallback-handler для assetserver; nil, если кэш недоступен.
 func (a *App) CacheHandler() http.Handler {
 	if a.store == nil {
 		return nil
