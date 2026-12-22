@@ -41,7 +41,7 @@ export type Key = keyof (typeof dict)['ru'];
 const STORAGE = 'heiclens.lang';
 
 function read(): Lang {
-  return localStorage.getItem(STORAGE) === 'en' ? 'en' : 'ru'; // дефолт RU всегда
+  return localStorage.getItem(STORAGE) === 'en' ? 'en' : 'ru';
 }
 
 let lang: Lang = read();
