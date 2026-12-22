@@ -1,1 +1,1 @@
-🇬🇧 **English** | [🇷🇺 Русский](README.md)
+[🇷🇺 Русский](README.md) | 🇬🇧 **English**
