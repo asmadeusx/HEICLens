@@ -6,14 +6,57 @@
   <title>HEICLens</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
-<body>
+<body data-theme="dark">
   <header>
-    <h1 data-i18n="app.title">HEICLens</h1>
-    <button id="langToggle" data-i18n="lang.toggle">EN</button>
+    <div class="brand">
+      <img src="/assets/icon.svg" alt="" width="28" height="28" />
+      <h1>HEICLens</h1>
+    </div>
+    <div class="header-actions">
+      <button id="themeToggle" class="icon-btn" title="">☀</button>
+      <button id="langToggle" data-i18n="lang.toggle">EN</button>
+      <button id="updateBtn" class="hidden">
+        <span class="dot"></span><span data-i18n="update.available">Обновление</span>
+      </button>
+      <button id="aboutBtn" data-i18n="about.title">О программе</button>
+    </div>
   </header>
-  <main>
-    <p data-i18n="drop.hint">Перетащи .heic сюда или открой файл</p>
+
+  <main id="dropzone" class="dropzone">
+    <p class="hint" data-i18n="drop.hint">Перетащи .heic сюда или открой файл</p>
+    <img id="viewer" class="hidden" alt="" />
+    <div id="viewerNav" class="hidden">
+      <button id="prevBtn" class="nav-btn">‹</button>
+      <span id="counter"></span>
+      <button id="nextBtn" class="nav-btn">›</button>
+    </div>
+    <p id="error" class="error hidden"></p>
   </main>
+
+  <footer>
+    <span id="appVersion">v…</span>
+    <span>·</span>
+    <a href="https://github.com/asmadeusx/HEICLens" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+
+  <dialog id="updateDlg">
+    <h3><span data-i18n="update.available"></span>: <span id="dlgLatest"></span></h3>
+    <pre id="dlgNotes"></pre>
+    <div class="dlg-actions">
+      <a id="dlgDownload" class="btn" target="_blank" rel="noopener" data-i18n="update.download">Скачать</a>
+      <button id="dlgClose">✕</button>
+    </div>
+  </dialog>
+
+  <dialog id="aboutDlg">
+    <h3 data-i18n="about.title">О программе</h3>
+    <p><b>HEICLens</b> — <span data-i18n="app.subtitle"></span></p>
+    <p><span data-i18n="about.version"></span>: <span id="aboutVer"></span> (<span id="aboutDate"></span>)</p>
+    <p><small data-i18n="about.iconCredit"></small></p>
+    <p><small>Commit: <code id="aboutCommit"></code></small></p>
+    <button id="aboutClose">✕</button>
+  </dialog>
+
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
