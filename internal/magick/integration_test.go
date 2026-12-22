@@ -13,7 +13,10 @@ func TestConvertHEIC(t *testing.T) {
 	if mp == "" {
 		t.Skip("HEICLENS_MAGICK not set")
 	}
-	src := filepath.Join("..", "..", "testdata", "sample.heic")
+	src := os.Getenv("HEICLENS_TEST_HEIC")
+	if src == "" {
+		src = filepath.Join("..", "..", "testdata", "sample.heic")
+	}
 	if fi, err := os.Stat(src); err != nil || fi.Size() == 0 {
 		t.Skip("fixture missing or empty")
 	}

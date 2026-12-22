@@ -17,3 +17,6 @@ init-structure.ps1
 
 # test fixture: скачивается scripts/get-fixture.ps1, в репозитории не хранится
 testdata/sample.heic
+
+# личные HEIC для ручных тестов — НЕ КОММИТИТЬ (публичный репозиторий!)
+testdata/local/
