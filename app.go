@@ -118,7 +118,7 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 }
 
 func cacheName(path string, fi os.FileInfo) string {
-	h := sha1.Sum([]byte(fmt.Sprintf("%s|%d|%d", path, fi.ModTime().Unix(), fi.Size())))
+	h := sha1.Sum(fmt.Appendf(nil, "%s|%d|%d", path, fi.ModTime().Unix(), fi.Size()))
 	return hex.EncodeToString(h[:8])
 }
 
