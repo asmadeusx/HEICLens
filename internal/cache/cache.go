@@ -1,0 +1,119 @@
+// Package cache — SQLite-кэш сконвертированных изображений (modernc.org/sqlite, без CGO).
+package cache
+
+import (
+	"database/sql"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+const schema = `
+CREATE TABLE IF NOT EXISTS cache (
+	id           INTEGER PRIMARY KEY AUTOINCREMENT,
+	src_path     TEXT    NOT NULL,
+	src_mtime    INTEGER NOT NULL,
+	src_size     INTEGER NOT NULL,
+	out_path     TEXT    NOT NULL,
+	created_at   INTEGER NOT NULL,
+	last_used_at INTEGER NOT NULL,
+	UNIQUE (src_path, src_mtime, src_size)
+);`
+
+type Store struct {
+	db  *sql.DB
+	dir string
+}
+
+// Open открывает (и создаёт) базу кэша в baseDir/.cache.
+func Open(baseDir string) (*Store, error) {
+	dir := filepath.Join(baseDir, ".cache")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("sqlite", filepath.Join(dir, "heiclens.db"))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db, dir: dir}, nil
+}
+
+// Dir — каталог для сконвертированных файлов.
+func (s *Store) Dir() string { return s.dir }
+
+// Get возвращает путь к конвертации, если она в кэше и жива на диске.
+func (s *Store) Get(src string, mtime time.Time, size int64) (string, bool, error) {
+	var out string
+	err := s.db.QueryRow(
+		`SELECT out_path FROM cache WHERE src_path=? AND src_mtime=? AND src_size=?`,
+		src, mtime.Unix(), size,
+	).Scan(&out)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if !fileExists(out) {
+		_, _ = s.db.Exec(`DELETE FROM cache WHERE out_path=?`, out)
+		return "", false, nil
+	}
+	_, _ = s.db.Exec(`UPDATE cache SET last_used_at=? WHERE out_path=?`, time.Now().Unix(), out)
+	return out, true, nil
+}
+
+// Put фиксирует успешную конвертацию.
+func (s *Store) Put(src, out string, mtime time.Time, size int64) error {
+	now := time.Now().Unix()
+	_, err := s.db.Exec(
+		`INSERT INTO cache (src_path, src_mtime, src_size, out_path, created_at, last_used_at)
+		 VALUES (?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (src_path, src_mtime, src_size)
+		 DO UPDATE SET out_path=excluded.out_path, created_at=excluded.created_at, last_used_at=excluded.last_used_at`,
+		src, mtime.Unix(), size, out, now, now,
+	)
+	return err
+}
+
+// Purge удаляет записи, не затронутые дольше olderThan, вместе с их файлами.
+// Отрицательная длительность (например -time.Hour) чистит всё — используется в тестах.
+func (s *Store) Purge(olderThan time.Duration) (int, error) {
+	cutoff := time.Now().Add(-olderThan).Unix()
+	rows, err := s.db.Query(`SELECT out_path FROM cache WHERE last_used_at < ?`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	var files []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		files = append(files, p)
+	}
+	rows.Close()
+
+	for _, p := range files {
+		_ = os.Remove(p)
+	}
+	res, err := s.db.Exec(`DELETE FROM cache WHERE last_used_at < ?`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func fileExists(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && !fi.IsDir()
+}
