@@ -13,6 +13,11 @@ jobs:
       - name: Version consistency
         shell: pwsh
         run: ./scripts/bump-version.ps1 -Check
+      - name: Ensure frontend/dist stub for go:embed
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force frontend/dist | Out-Null
+          New-Item -ItemType File -Force frontend/dist/.gitkeep | Out-Null
       - run: go vet ./...
       - run: go test ./...
 
