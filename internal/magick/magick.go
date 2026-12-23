@@ -67,7 +67,9 @@ func Convert(mp, src, dst string, quality int) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, mp, src+"[0]", "-quality", strconv.Itoa(quality), dst)
+	// -auto-orient: применяем Orientation из EXIF (iPhone часто ставит 6/8)
+	// -colorspace sRGB: конвертируем Display P3 → sRGB для корректных цветов на всех дисплеях
+	cmd := exec.CommandContext(ctx, mp, src+"[0]", "-auto-orient", "-colorspace", "sRGB", "-quality", strconv.Itoa(quality), dst)
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -80,7 +82,7 @@ func Convert(mp, src, dst string, quality int) error {
 func Thumb(mp, src, dst string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, mp, src+"[0]", "-thumbnail", "256x256>", "-strip", "-quality", "70", dst)
+	cmd := exec.CommandContext(ctx, mp, src+"[0]", "-auto-orient", "-colorspace", "sRGB", "-thumbnail", "256x256>", "-strip", "-quality", "70", dst)
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -120,4 +122,21 @@ func Exif(mp, src string) (map[string]string, error) {
 		res[k] = v
 	}
 	return res, nil
+}
+
+// FrameCount возвращает количество кадров в контейнере (для burst/Live Photo).
+func FrameCount(mp, src string) (int, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, mp, "identify", "-format", "%n", src)
+	hideWindow(cmd)
+	out, err := cmd.Output()
+	if err != nil {
+		return 0, &Error{Code: ErrCodeConvert, Detail: strings.TrimSpace(string(out)) + ": " + err.Error()}
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		return 0, &Error{Code: ErrCodeConvert, Detail: "invalid frame count: " + string(out)}
+	}
+	return n, nil
 }

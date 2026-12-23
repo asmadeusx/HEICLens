@@ -428,6 +428,21 @@ func (a *App) GetExif(path string) (map[string]string, error) {
 	return magick.Exif(mp, path)
 }
 
+// GetFrameCount возвращает количество кадров в контейнере (для burst/Live Photo).
+func (a *App) GetFrameCount(path string) (int, error) {
+	if a.startErr != nil {
+		return 0, &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
+	}
+	if _, err := os.Stat(path); err != nil {
+		return 0, &appError{Code: "fileNotFound", Detail: path}
+	}
+	mp, err := magick.Find()
+	if err != nil {
+		return 0, err
+	}
+	return magick.FrameCount(mp, path)
+}
+
 // ListDir возвращает отсортированные пути поддерживаемых файлов папки,
 // в которой лежит path — для синхронной навигации на фронтенде.
 func (a *App) ListDir(path string) ([]string, error) {

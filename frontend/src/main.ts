@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif, GetFrameCount } from '../wailsjs/go/main/App';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -423,8 +423,13 @@ async function refreshExif() {
   }
   const m = await GetExif(currentPath);
   if (seq !== exifSeq) return;
+  // Добавляем количество кадров если > 1 (burst/Live Photo)
+  try {
+    const frames = await GetFrameCount(currentPath);
+    if (frames > 1) m['Frames'] = String(frames);
+  } catch { /* не критично */ }
   const order = [
-    'Geometry', 'Make', 'Model', 'Software', 'DateTimeOriginal', 'OffsetTimeOriginal',
+    'Geometry', 'Frames', 'Make', 'Model', 'Software', 'DateTimeOriginal', 'OffsetTimeOriginal',
     'Orientation', 'XResolution', 'LensModel', 'FNumber', 'ExposureTime',
     'ISO', 'ISOSpeedRatings', 'Flash', 'ColorSpace', 'BitsPerSample',
   ];

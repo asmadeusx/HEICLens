@@ -10,6 +10,10 @@ export function GetExif(arg1) {
   return window['go']['main']['App']['GetExif'](arg1);
 }
 
+export function GetFrameCount(arg1) {
+  return window['go']['main']['App']['GetFrameCount'](arg1);
+}
+
 export function GetImage(arg1) {
   return window['go']['main']['App']['GetImage'](arg1);
 }
