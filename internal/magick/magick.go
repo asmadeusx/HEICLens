@@ -88,3 +88,36 @@ func Thumb(mp, src, dst string) error {
 	}
 	return nil
 }
+
+// Exif возвращает геометрию и EXIF-поля первого кадра (ключи без префикса exif:).
+func Exif(mp, src string) (map[string]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, mp, "identify", "-format", "%wx%h\n%[EXIF:*]", src+"[0]")
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, &Error{Code: ErrCodeConvert, Detail: strings.TrimSpace(string(out)) + ": " + err.Error()}
+	}
+	res := map[string]string{}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) == 0 {
+		return res, nil
+	}
+	if geo := strings.Fields(lines[0]); len(geo) > 0 && strings.Contains(geo[0], "x") {
+		res["Geometry"] = geo[0]
+	}
+	for _, ln := range lines[1:] {
+		kv := strings.SplitN(ln, "=", 2)
+		if len(kv) != 2 {
+			continue
+		}
+		k := strings.TrimPrefix(strings.TrimSpace(kv[0]), "exif:")
+		v := strings.TrimSpace(kv[1])
+		if k == "" || v == "" {
+			continue
+		}
+		res[k] = v
+	}
+	return res, nil
+}

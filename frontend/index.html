@@ -33,6 +33,7 @@
       <button id="updateBtn" class="hidden">
         <span class="dot"></span><span data-i18n="update.available">Обновление</span>
       </button>
+      <button id="exifBtn" class="icon-btn" title="">ℹ</button>
       <button id="settingsBtn" data-i18n="settings.btn">⚙</button>
       <button id="aboutBtn" data-i18n="about.title">О программе</button>
     </div>
@@ -62,6 +63,15 @@
       <button id="saveBtn" data-i18n="save.btn">Сохранить как JPG…</button>
     </div>
   </main>
+
+  <aside id="exifPanel" class="exif-panel" aria-label="Свойства">
+    <div class="exif-head">
+      <span data-i18n="exif.title">Свойства</span>
+      <button id="exifClose" class="toast-close" aria-label="Закрыть">✕</button>
+    </div>
+    <dl id="exifList" class="exif-list"></dl>
+    <p id="exifEmpty" class="exif-empty hidden" data-i18n="exif.empty">Нет данных EXIF</p>
+  </aside>
 
   <footer>
     <span id="appVersion">v…</span>

@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif } from '../wailsjs/go/main/App';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -20,6 +20,8 @@ const stage = $('stage');
 const nav = $('viewerNav');
 const filmstrip = $('filmstrip');
 const thumbEls = new Map<string, HTMLImageElement>();
+const exifPanel = $('exifPanel');
+const exifList = $('exifList');
 
 // --- состояние навигации ---
 let items: string[] = [];
@@ -60,6 +62,8 @@ function syncA11y() {
   $('prevBtn').title = t('nav.hold');
   $('nextBtn').title = t('nav.hold');
   filmstrip.setAttribute('aria-label', t('filmstrip.label'));
+  $('exifBtn').title = t('exif.btn');
+  $('exifClose').setAttribute('aria-label', t('exif.close'));
 }
 function syncLangFlags() {
   document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
@@ -186,6 +190,7 @@ function applyNow(path: string, url: string) {
   updateCounter();
   syncFilmstripActive();
   hideSpinner();
+  if (exifPanel.classList.contains('open')) void refreshExif().catch(() => {});
   const n = items.length;
   if (n > 1 && pos >= 0) {
     warm(items[(pos + 1) % n]);
@@ -296,6 +301,48 @@ function renderFilmstrip() {
   void fillThumbs(priorityOrder());
   syncFilmstripActive();
 }
+
+// --- панель EXIF ---
+let exifSeq = 0;
+async function refreshExif() {
+  if (!exifPanel.classList.contains('open')) return;
+  const seq = ++exifSeq;
+  exifList.innerHTML = '';
+  const empty = $('exifEmpty');
+  empty.classList.add('hidden');
+  if (!currentPath) {
+    empty.classList.remove('hidden');
+    return;
+  }
+  const m = await GetExif(currentPath);
+  if (seq !== exifSeq) return;
+  const order = [
+    'Geometry', 'Make', 'Model', 'Software', 'DateTimeOriginal', 'OffsetTimeOriginal',
+    'Orientation', 'XResolution', 'LensModel', 'FNumber', 'ExposureTime',
+    'ISO', 'ISOSpeedRatings', 'Flash', 'ColorSpace', 'BitsPerSample',
+  ];
+  const keys = [...new Set([...order.filter(k => m[k]), ...Object.keys(m)])];
+  if (!keys.length) {
+    empty.classList.remove('hidden');
+    return;
+  }
+  for (const k of keys) {
+    const row = document.createElement('div');
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = m[k];
+    row.append(dt, dd);
+    exifList.appendChild(row);
+  }
+}
+$('exifBtn').addEventListener('click', () => {
+  exifPanel.classList.toggle('open');
+  if (exifPanel.classList.contains('open')) {
+    void refreshExif().catch(e => showError(localizeError(e)));
+  }
+});
+$('exifClose').addEventListener('click', () => exifPanel.classList.remove('open'));
 
 let fillGen = 0;
 

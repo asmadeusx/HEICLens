@@ -4,6 +4,8 @@ import {main} from '../models';
 
 export function CheckUpdate():Promise<main.UpdateInfo>;
 
+export function GetExif(arg1:string):Promise<Record<string, string>>;
+
 export function GetImage(arg1:string):Promise<string>;
 
 export function GetThumb(arg1:string):Promise<string>;

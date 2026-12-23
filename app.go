@@ -413,6 +413,21 @@ func (a *App) GetThumb(path string) (string, error) {
 	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data), nil
 }
 
+// GetExif возвращает EXIF-свойства файла для панели сведений.
+func (a *App) GetExif(path string) (map[string]string, error) {
+	if a.startErr != nil {
+		return nil, &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
+	}
+	if _, err := os.Stat(path); err != nil {
+		return nil, &appError{Code: "fileNotFound", Detail: path}
+	}
+	mp, err := magick.Find()
+	if err != nil {
+		return nil, err
+	}
+	return magick.Exif(mp, path)
+}
+
 // ListDir возвращает отсортированные пути поддерживаемых файлов папки,
 // в которой лежит path — для синхронной навигации на фронтенде.
 func (a *App) ListDir(path string) ([]string, error) {
