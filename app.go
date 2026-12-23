@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -31,11 +32,13 @@ type appError struct {
 func (e *appError) Error() string { return e.Code + ": " + e.Detail }
 
 type App struct {
-	ctx      context.Context
-	store    *cache.Store
-	startErr error
-	mu       sync.Mutex
-	inflight map[string]chan struct{}
+	ctx                        context.Context
+	store                      *cache.Store
+	startErr                   error
+	mu                         sync.Mutex
+	inflight                   map[string]chan struct{}
+	geomMu                     sync.Mutex
+	geomW, geomH, geomX, geomY int // кэш геометрии: beforeClose не имеет права звать runtime
 }
 
 func NewApp(baseDir string) *App {
@@ -64,7 +67,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 	_, _ = a.store.Purge(7 * 24 * time.Hour)
 	a.ensureDefaults()
-	a.sweepOrphanThumbs()
+	go a.geomWatcher()
 	if v, ok, err := a.store.GetSetting("cache.max_mb"); err == nil && ok {
 		if mb, err := strconv.Atoi(v); err == nil && mb > 0 {
 			_, _ = a.store.TrimToBytes(int64(mb) << 20)
@@ -73,21 +76,23 @@ func (a *App) startup(ctx context.Context) {
 	a.restoreWindowState()
 }
 
-// sweepOrphanThumbs удаляет *_thumb.jpg, у которых нет основного jpg (после purge/trim).
-func (a *App) sweepOrphanThumbs() {
-	entries, err := os.ReadDir(a.store.Dir())
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		n := e.Name()
-		if !strings.HasSuffix(n, "_thumb.jpg") {
+// geomWatcher снимает геометрию окна раз в 2 с в фоне: вызовы runtime.Window*
+// из OnBeforeClose дедлочат UI-поток Windows.
+func (a *App) geomWatcher() {
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for range t.C {
+		if a.ctx == nil {
 			continue
 		}
-		main := strings.TrimSuffix(n, "_thumb.jpg") + ".jpg"
-		if _, err := os.Stat(filepath.Join(a.store.Dir(), main)); err != nil {
-			_ = os.Remove(filepath.Join(a.store.Dir(), n))
+		w, h := runtime.WindowGetSize(a.ctx)
+		x, y := runtime.WindowGetPosition(a.ctx)
+		if w <= 0 || h <= 0 {
+			continue
 		}
+		a.geomMu.Lock()
+		a.geomW, a.geomH, a.geomX, a.geomY = w, h, x, y
+		a.geomMu.Unlock()
 	}
 }
 
@@ -127,20 +132,24 @@ func (a *App) restoreWindowState() {
 	}
 }
 
-// beforeClose сохраняет геометрию окна перед выходом (закрытие крестиком).
+// beforeClose сохраняет геометрию из кэша (без вызовов runtime!) и чистит кэш по настройке.
 func (a *App) beforeClose(ctx context.Context) bool {
+	log.Printf("[diag] beforeClose enter")
 	if a.store != nil {
-		if w, h := runtime.WindowGetSize(ctx); w > 0 && h > 0 {
+		a.geomMu.Lock()
+		w, h, x, y := a.geomW, a.geomH, a.geomX, a.geomY
+		a.geomMu.Unlock()
+		if w > 0 && h > 0 {
 			_ = a.store.SetSetting("win.w", strconv.Itoa(w))
 			_ = a.store.SetSetting("win.h", strconv.Itoa(h))
+			_ = a.store.SetSetting("win.x", strconv.Itoa(x))
+			_ = a.store.SetSetting("win.y", strconv.Itoa(y))
 		}
-		x, y := runtime.WindowGetPosition(ctx)
-		_ = a.store.SetSetting("win.x", strconv.Itoa(x))
-		_ = a.store.SetSetting("win.y", strconv.Itoa(y))
+		if v, ok, _ := a.store.GetSetting("cache.purge_on_exit"); ok && v == "1" {
+			_, _ = a.store.PurgeAll()
+		}
 	}
-	if v, ok, _ := a.store.GetSetting("cache.purge_on_exit"); ok && v == "1" {
-		_, _ = a.store.PurgeAll()
-	}
+	log.Printf("[diag] beforeClose exit")
 	return false // закрытию не препятствуем
 }
 
@@ -162,10 +171,13 @@ func (a *App) GetVersion() VersionInfo {
 
 // Settings возвращает все настройки для диалога.
 func (a *App) Settings() (map[string]string, error) {
+	log.Printf("[diag] Settings enter")
 	if a.store == nil {
 		return map[string]string{}, nil
 	}
-	return a.store.All()
+	m, err := a.store.All()
+	log.Printf("[diag] Settings exit: err=%v", err)
+	return m, err
 }
 
 // SetSettingValue сохраняет настройку из диалога. Смена качества чистит кэш,
@@ -193,6 +205,7 @@ func (a *App) SetSettingValue(key, value string) error {
 
 // OpenFileDialog открывает системный диалог выбора файла (HEIC/HEIF/AVIF).
 func (a *App) OpenFileDialog() (string, error) {
+	log.Printf("[diag] OpenFileDialog enter")
 	opts := runtime.OpenDialogOptions{
 		Title: "Open HEIC/HEIF/AVIF",
 		Filters: []runtime.FileFilter{
@@ -204,7 +217,9 @@ func (a *App) OpenFileDialog() (string, error) {
 			opts.DefaultDirectory = filepath.Dir(last)
 		}
 	}
-	return runtime.OpenFileDialog(a.ctx, opts)
+	res, err := runtime.OpenFileDialog(a.ctx, opts)
+	log.Printf("[diag] OpenFileDialog exit: %q err=%v", res, err)
+	return res, err
 }
 
 // SaveJPG сохраняет сконвертированное изображение через системный диалог.
@@ -361,6 +376,7 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 // GetImage возвращает data-URL сконвертированного файла БЕЗ побочных эффектов
 // (не пишет настройки, не запускает prefetch) — для фронтенд-кэша изображений.
 func (a *App) GetImage(path string) (string, error) {
+	log.Printf("[diag] GetImage enter: %s", path)
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
@@ -423,8 +439,10 @@ func (a *App) ListDir(path string) ([]string, error) {
 // (открытие + prefetch) ждут одну конвертацию, а не плодят процессы magick.
 func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {
 	if out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size()); err == nil && hit {
+		log.Printf("[diag] ensureConverted cache hit: %s", path)
 		return out, nil
 	}
+	log.Printf("[diag] ensureConverted cache miss: %s", path)
 	a.mu.Lock()
 	if ch, busy := a.inflight[path]; busy {
 		a.mu.Unlock()
@@ -449,6 +467,7 @@ func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {
 		return "", err
 	}
 	out := filepath.Join(a.store.Dir(), cacheName(path, fi)+".jpg")
+	log.Printf("[diag] magick.Convert start: %s", path)
 	if err := magick.Convert(mp, path, out, a.jpegQuality()); err != nil {
 		_ = os.Remove(out)
 		return "", err
@@ -456,6 +475,7 @@ func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {
 	if err := a.store.Put(path, out, fi.ModTime(), fi.Size()); err != nil {
 		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
 	}
+	log.Printf("[diag] ensureConverted done: %s", path)
 	return out, nil
 }
 

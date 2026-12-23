@@ -143,8 +143,12 @@ if (document.readyState === 'complete') registerDrop();
 else window.addEventListener('load', registerDrop);
 
 $('openBtn').addEventListener('click', async () => {
-  const path = await OpenFileDialog();
-  if (path) void open(path);
+  try {
+    const path = await OpenFileDialog();
+    if (path) void open(path);
+  } catch (e) {
+    showError(localizeError(e)); // молча больше не падаем
+  }
 });
 
 // --- сохранить как JPG ---
@@ -190,7 +194,27 @@ function applyNow(path: string, url: string) {
   }
 }
 
+const OPEN_TIMEOUT_MS = 75000;
+let spinnerTick: number | undefined;
+function spinnerLabel(): HTMLSpanElement | null {
+  return $('spinner').querySelector('span[data-i18n]');
+}
+function startSpinnerClock() {
+  const started = Date.now();
+  if (spinnerTick) clearInterval(spinnerTick);
+  spinnerTick = window.setInterval(() => {
+    const l = spinnerLabel();
+    if (l) l.textContent = `${t('loading')} ${Math.round((Date.now() - started) / 1000)} с`;
+  }, 1000);
+}
+function stopSpinnerClock() {
+  if (spinnerTick) { clearInterval(spinnerTick); spinnerTick = undefined; }
+  const l = spinnerLabel();
+  if (l) l.textContent = t('loading');
+}
+
 function show(path: string) {
+  if (!path) return;
   const hit = imgCache.get(path);
   if (hit) {
     applyNow(path, hit);
@@ -199,6 +223,13 @@ function show(path: string) {
   }
   const seq = ++openSeq;
   showSpinnerDelayed();
+  startSpinnerClock();
+  const guard = window.setTimeout(() => {
+    if (seq !== openSeq) return;
+    hideSpinner();
+    stopSpinnerClock();
+    showError(t('error.openTimeout'));
+  }, OPEN_TIMEOUT_MS);
   getImage(path)
     .then(url => {
       if (seq !== openSeq) return;
@@ -210,7 +241,11 @@ function show(path: string) {
       showError(localizeError(e));
     })
     .finally(() => {
-      if (seq === openSeq) hideSpinner();
+      window.clearTimeout(guard);
+      if (seq === openSeq) {
+        hideSpinner();
+        stopSpinnerClock();
+      }
     });
 }
 
@@ -227,7 +262,7 @@ async function open(path: string) {
   if (pos < 0) pos = 0;
   updateCounter();
   renderFilmstrip();
-  show(path);
+  show(items[pos]); // показываем элемент списка, а не то, что бросили (могло быть папкой)
 }
 
 // --- лента миниатюр ---
@@ -258,24 +293,56 @@ function renderFilmstrip() {
     frag.appendChild(img);
   });
   filmstrip.appendChild(frag);
-  void fillThumbs(items);
+  void fillThumbs(priorityOrder());
   syncFilmstripActive();
 }
 
+let fillGen = 0;
+
+// Приоритет: текущий кадр и соседи по кругу, остальное — фоном.
+function priorityOrder(): string[] {
+  const n = items.length;
+  if (n === 0) return [];
+  const start = Math.max(pos, 0);
+  const order: string[] = [];
+  const seen = new Set<number>();
+  for (let d = 0; d < n; d++) {
+    for (const s of d === 0 ? [0] : [d, -d]) {
+      const i = (((start + s) % n) + n) % n;
+      if (!seen.has(i)) {
+        seen.add(i);
+        order.push(items[i]);
+      }
+    }
+  }
+  return order;
+}
+
 async function fillThumbs(paths: string[]) {
+  const gen = ++fillGen;
   const queue = [...paths];
-  const workers = Array.from({ length: 3 }, async () => {
+  const total = queue.length;
+  let done = 0;
+  const pill = $('thumbProgress');
+  pill.classList.remove('hidden');
+  pill.textContent = `0 / ${total}`;
+  const workers = Array.from({ length: 2 }, async () => {
     for (;;) {
+      if (gen !== fillGen) return;
       const p = queue.shift();
       if (!p) return;
       try {
         const url = await GetThumb(p);
+        if (gen !== fillGen) return;
         const el = thumbEls.get(p);
         if (el) el.src = url;
       } catch { /* миниатюра не критична */ }
+      done++;
+      pill.textContent = `${done} / ${total}`;
     }
   });
   await Promise.all(workers);
+  if (gen === fillGen) pill.classList.add('hidden');
 }
 
 function syncFilmstripActive() {
@@ -492,7 +559,8 @@ void (async () => {
 
 $('dlgClose').addEventListener('click', () => ($('updateDlg') as HTMLDialogElement).close());
 $('settingsBtn').addEventListener('click', () => {
-  void openSettings((msg, kind) => showToast(msg, kind));
+  void openSettings((msg, kind) => showToast(msg, kind))
+    .catch(e => showError(localizeError(e))); // молча больше не падаем
 });
 $('aboutBtn').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).showModal());
 $('aboutClose').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).close());

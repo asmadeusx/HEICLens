@@ -32,13 +32,15 @@
 }
 
 * { box-sizing: border-box; }
+html, body { height: 100%; }
 body {
   margin: 0;
+  overflow: hidden; /* окно приложения не скроллится никогда */
   font-family: system-ui, -apple-system, sans-serif;
   color: var(--fg);
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100%;
   background: var(--bg);
 }
 
@@ -118,6 +120,7 @@ button:active, .btn:active { transform: translateY(1px); }
 /* drop-зона */
 main.dropzone {
   flex: 1;
+  min-height: 0;
   padding: 24px;
   display: flex;
   flex-direction: column;
@@ -401,6 +404,10 @@ dialog#settingsDlg .dlg-actions {
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  overflow-y: hidden;
+  align-self: stretch; /* ширина = ширине main, а не контента */
+  min-width: 0;
+  max-width: 100%;
   padding: 10px 14px;
   border-top: 1px solid var(--border);
   background: var(--bg-glass);
@@ -428,4 +435,23 @@ dialog#settingsDlg .dlg-actions {
   opacity: 1;
   border-color: var(--accent);
   box-shadow: 0 0 14px var(--glow);
+}
+
+.thumb-progress {
+  position: fixed;           /* поверх оверлея спиннера, под кольцом */
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, 46px);
+  z-index: 70;
+  padding: 2px 12px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+  background: var(--scrim);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  pointer-events: none;
 }

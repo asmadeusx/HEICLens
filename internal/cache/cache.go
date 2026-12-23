@@ -38,13 +38,24 @@ func Open(baseDir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", filepath.Join(dir, "heiclens.db")+"?_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", filepath.Join(dir, "heiclens.db"))
 	if err != nil {
 		return nil, err
 	}
-	// Один писатель на процесс: сериализуем доступ, иначе параллельные
-	// prefetch + открытие ловят SQLITE_BUSY ("database is locked").
-	db.SetMaxOpenConns(1)
+	// WAL + busy_timeout: параллельные чтения (лента/prefetch) и записи не
+	// блокируют друг друга. SetMaxOpenConns(1) УБРАН — он превращал паттерн
+	// "SELECT-цикл с EXEC внутри" (Purge на старте) в вечный дедлок пула:
+	// единственный конн держался SELECT'ом, EXEC ждал его вечно, и после
+	// этого любой store.* висел навсегда (отсюда мёртвые GetImage/Settings/
+	// OpenFileDialog/beforeClose). busy_timeout решает SQLITE_BUSY без этого.
+	if _, err := db.Exec(`PRAGMA journal_mode=WAL`); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if _, err := db.Exec(`PRAGMA busy_timeout=5000`); err != nil {
+		db.Close()
+		return nil, err
+	}
 	for _, stmt := range schema {
 		if _, err := db.Exec(stmt); err != nil {
 			db.Close()

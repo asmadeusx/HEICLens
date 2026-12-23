@@ -80,7 +80,7 @@ func Convert(mp, src, dst string, quality int) error {
 func Thumb(mp, src, dst string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, mp, src+"[0]", "-resize", "256x256>", "-quality", "70", dst)
+	cmd := exec.CommandContext(ctx, mp, src+"[0]", "-thumbnail", "256x256>", "-strip", "-quality", "70", dst)
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
