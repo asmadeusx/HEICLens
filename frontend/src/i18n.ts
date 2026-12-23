@@ -4,7 +4,7 @@ const dict = {
   ru: {
     'app.title': 'HEICLens',
     'app.subtitle': 'Портативный просмотр HEIC',
-    'drop.hint': 'Перетащи .heic сюда или открой файл',
+    'drop.hint': 'Перетащи .heic / .avif / .webp сюда или открой файл',
     'loading': 'Загрузка…',
     'save.btn': 'Сохранить как JPG…',
     'save.done': 'Сохранено: ',
@@ -46,7 +46,7 @@ const dict = {
   en: {
     'app.title': 'HEICLens',
     'app.subtitle': 'Portable HEIC viewer',
-    'drop.hint': 'Drop a .heic here or open a file',
+    'drop.hint': 'Drop a .heic / .avif / .webp here or open a file',
     'loading': 'Loading…',
     'save.btn': 'Save as JPG…',
     'save.done': 'Saved: ',

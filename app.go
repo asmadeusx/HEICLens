@@ -201,9 +201,9 @@ func (a *App) SetSettingValue(key, value string) error {
 // OpenFileDialog открывает системный диалог выбора файла (HEIC/HEIF/AVIF).
 func (a *App) OpenFileDialog() (string, error) {
 	opts := runtime.OpenDialogOptions{
-		Title: "Open HEIC/HEIF/AVIF",
+		Title: "Open HEIC/HEIF/AVIF/WEBP",
 		Filters: []runtime.FileFilter{
-			{DisplayName: "HEIC/HEIF/AVIF", Pattern: "*.heic;*.heif;*.avif"},
+			{DisplayName: "HEIC/HEIF/AVIF/WEBP", Pattern: "*.heic;*.heif;*.avif;*.webp"},
 		},
 	}
 	if a.store != nil {
