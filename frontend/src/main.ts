@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb } from '../wailsjs/go/main/App';
 import { OnFileDrop, WindowFullscreen, WindowUnfullscreen } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -44,6 +44,7 @@ function syncA11y() {
   $('toastClose').setAttribute('aria-label', t('toast.close'));
   $('prevBtn').title = t('nav.hold');
   $('nextBtn').title = t('nav.hold');
+  filmstrip.setAttribute('aria-label', t('filmstrip.label'));
 }
 function syncLangFlags() {
   document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
@@ -71,6 +72,8 @@ const dropzone = $('dropzone');
 const viewer = $<HTMLImageElement>('viewer');
 const stage = $('stage');
 const nav = $('viewerNav');
+const filmstrip = $('filmstrip');
+const thumbEls = new Map<string, HTMLImageElement>();
 
 function dirOf(p: string): string {
   const i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/'));
@@ -174,6 +177,7 @@ function applyNow(path: string, url: string) {
   nav.classList.remove('hidden');
   dropzone.querySelector('.hint')?.classList.add('hidden');
   updateCounter();
+  syncFilmstripActive();
   hideSpinner();
   const n = items.length;
   if (n > 1 && pos >= 0) {
@@ -216,6 +220,7 @@ function step(delta: number) {
 
 async function open(path: string) {
   await loadItems(path);
+  renderFilmstrip();
   pos = items.findIndex(p => samePath(p, path));
   if (pos < 0) pos = 0;
   updateCounter();
@@ -402,6 +407,60 @@ stage.addEventListener('dblclick', e => {
 });
 $('zoomFitBtn').addEventListener('click', resetFit);
 $('zoomActualBtn').addEventListener('click', () => zoomAtCenter(1));
+
+// --- лента миниатюр ---
+function renderFilmstrip() {
+  if (filmstrip.dataset.dir === itemsDir) {
+    syncFilmstripActive();
+    return;
+  }
+  filmstrip.dataset.dir = itemsDir;
+  filmstrip.innerHTML = '';
+  thumbEls.clear();
+  if (items.length < 2) {
+    filmstrip.classList.add('hidden');
+    return;
+  }
+  filmstrip.classList.remove('hidden');
+  const frag = document.createDocumentFragment();
+  items.forEach((p, i) => {
+    const img = document.createElement('img');
+    img.className = 'thumb';
+    img.alt = baseOf(p);
+    img.addEventListener('click', () => {
+      pos = i;
+      updateCounter();
+      show(p);
+    });
+    thumbEls.set(p, img);
+    frag.appendChild(img);
+  });
+  filmstrip.appendChild(frag);
+  void fillThumbs(items);
+  syncFilmstripActive();
+}
+
+async function fillThumbs(paths: string[]) {
+  const queue = [...paths];
+  const workers = Array.from({ length: 3 }, async () => {
+    for (;;) {
+      const p = queue.shift();
+      if (!p) return;
+      try {
+        const url = await GetThumb(p);
+        const el = thumbEls.get(p);
+        if (el) el.src = url;
+      } catch { /* миниатюра не критична */ }
+    }
+  });
+  await Promise.all(workers);
+}
+
+function syncFilmstripActive() {
+  const active = pos >= 0 ? items[pos] : undefined;
+  thumbEls.forEach((el, p) => el.classList.toggle('active', p === active));
+  if (active) thumbEls.get(active)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+}
 
 // --- версия, обновления, about ---
 void (async () => {

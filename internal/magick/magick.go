@@ -75,3 +75,16 @@ func Convert(mp, src, dst string, quality int) error {
 	}
 	return nil
 }
+
+// Thumb создаёт миниатюру 256x256 (без апскейла) для ленты.
+func Thumb(mp, src, dst string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, mp, src+"[0]", "-resize", "256x256>", "-quality", "70", dst)
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return &Error{Code: ErrCodeConvert, Detail: strings.TrimSpace(string(out)) + ": " + err.Error()}
+	}
+	return nil
+}

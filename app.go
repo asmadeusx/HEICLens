@@ -64,12 +64,31 @@ func (a *App) startup(ctx context.Context) {
 	}
 	_, _ = a.store.Purge(7 * 24 * time.Hour)
 	a.ensureDefaults()
+	a.sweepOrphanThumbs()
 	if v, ok, err := a.store.GetSetting("cache.max_mb"); err == nil && ok {
 		if mb, err := strconv.Atoi(v); err == nil && mb > 0 {
 			_, _ = a.store.TrimToBytes(int64(mb) << 20)
 		}
 	}
 	a.restoreWindowState()
+}
+
+// sweepOrphanThumbs удаляет *_thumb.jpg, у которых нет основного jpg (после purge/trim).
+func (a *App) sweepOrphanThumbs() {
+	entries, err := os.ReadDir(a.store.Dir())
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasSuffix(n, "_thumb.jpg") {
+			continue
+		}
+		main := strings.TrimSuffix(n, "_thumb.jpg") + ".jpg"
+		if _, err := os.Stat(filepath.Join(a.store.Dir(), main)); err != nil {
+			_ = os.Remove(filepath.Join(a.store.Dir(), n))
+		}
+	}
 }
 
 // ensureDefaults записывает значения по умолчанию при первом запуске.
@@ -354,6 +373,32 @@ func (a *App) GetImage(path string) (string, error) {
 		return "", err
 	}
 	data, err := os.ReadFile(out)
+	if err != nil {
+		return "", &appError{Code: "convertFailed", Detail: err.Error()}
+	}
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data), nil
+}
+
+// GetThumb возвращает data-URL миниатюры; генерит при отсутствии (детерминированный путь).
+func (a *App) GetThumb(path string) (string, error) {
+	if a.startErr != nil {
+		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
+	}
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return "", &appError{Code: "fileNotFound", Detail: path}
+	}
+	tp := filepath.Join(a.store.Dir(), cacheName(path, fi)+"_thumb.jpg")
+	if fi2, err := os.Stat(tp); err != nil || fi2.IsDir() || fi2.Size() == 0 {
+		mp, err := magick.Find()
+		if err != nil {
+			return "", err
+		}
+		if err := magick.Thumb(mp, path, tp); err != nil {
+			return "", err
+		}
+	}
+	data, err := os.ReadFile(tp)
 	if err != nil {
 		return "", &appError{Code: "convertFailed", Detail: err.Error()}
 	}

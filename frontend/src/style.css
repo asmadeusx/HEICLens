@@ -395,3 +395,37 @@ dialog#settingsDlg .dlg-actions {
   justify-content: space-between;
   align-items: center;
 }
+
+/* --- лента миниатюр --- */
+.filmstrip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.filmstrip::-webkit-scrollbar { height: 8px; }
+.filmstrip::-webkit-scrollbar-track { background: transparent; }
+.filmstrip::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+.filmstrip::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+.thumb {
+  flex: 0 0 auto;
+  width: 76px;
+  height: 76px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  opacity: 0.55;
+  background: var(--bg-soft);
+  transition: opacity 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+.thumb:hover { opacity: 0.9; }
+.thumb.active {
+  opacity: 1;
+  border-color: var(--accent);
+  box-shadow: 0 0 14px var(--glow);
+}

@@ -10,6 +10,10 @@ export function GetImage(arg1) {
   return window['go']['main']['App']['GetImage'](arg1);
 }
 
+export function GetThumb(arg1) {
+  return window['go']['main']['App']['GetThumb'](arg1);
+}
+
 export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
 }

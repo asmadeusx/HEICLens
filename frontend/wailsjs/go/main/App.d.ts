@@ -6,6 +6,8 @@ export function CheckUpdate():Promise<main.UpdateInfo>;
 
 export function GetImage(arg1:string):Promise<string>;
 
+export function GetThumb(arg1:string):Promise<string>;
+
 export function GetVersion():Promise<main.VersionInfo>;
 
 export function ListDir(arg1:string):Promise<Array<string>>;
