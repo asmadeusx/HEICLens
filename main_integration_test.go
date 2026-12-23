@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestOpenHEICEndToEnd(t *testing.T) {
@@ -27,12 +28,47 @@ func TestOpenHEICEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenHEIC: %v", err)
 	}
-	if res.ImageURL == "" || res.Total < 1 || res.Index < 0 {
+	if res.Total < 1 || res.Index < 0 {
 		t.Fatalf("bad result: %+v", res)
 	}
 
-	res2, err := app.OpenHEIC(src) // второй вызов обязан прийти из кэша
-	if err != nil || res2.ImageURL != res.ImageURL {
-		t.Fatalf("cache hit failed: %+v err=%v", res2, err)
+	url, err := app.GetImage(src)
+	if err != nil || url == "" {
+		t.Fatalf("GetImage: %v", err)
 	}
+}
+
+func TestPrefetchWarmsNeighbors(t *testing.T) {
+	src := os.Getenv("HEICLENS_TEST_HEIC")
+	if src == "" {
+		src = "testdata/sample.heic"
+	}
+	if fi, err := os.Stat(src); err != nil || fi.Size() == 0 {
+		t.Skip("no HEIC fixture")
+	}
+	if os.Getenv("HEICLENS_MAGICK") == "" {
+		t.Skip("HEICLENS_MAGICK not set")
+	}
+
+	app := NewApp(t.TempDir())
+	defer app.shutdown(context.Background())
+
+	res, err := app.OpenHEIC(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total < 2 {
+		t.Skip("need >= 2 files in folder") // в CI фикстур один — честный skip
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		fi, err := os.Stat(res.Next)
+		if err == nil {
+			if _, hit, _ := app.store.Get(res.Next, fi.ModTime(), fi.Size()); hit {
+				return
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	t.Fatal("neighbor not prefetched within 20s")
 }

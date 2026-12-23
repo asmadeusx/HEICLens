@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"heiclens/internal/cache"
@@ -33,10 +34,12 @@ type App struct {
 	ctx      context.Context
 	store    *cache.Store
 	startErr error
+	mu       sync.Mutex
+	inflight map[string]chan struct{}
 }
 
 func NewApp(baseDir string) *App {
-	a := &App{}
+	a := &App{inflight: make(map[string]chan struct{})}
 	s, err := cache.Open(baseDir)
 	if err != nil {
 		a.startErr = err
@@ -142,22 +145,9 @@ func (a *App) SaveJPG(path string) (string, error) {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
 
-	out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size())
+	out, err := a.ensureConverted(path, fi)
 	if err != nil {
-		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
-	}
-	if !hit {
-		mp, err := magick.Find()
-		if err != nil {
-			return "", err
-		}
-		out = filepath.Join(a.store.Dir(), cacheName(path, fi)+".jpg")
-		if err := magick.Convert(mp, path, out); err != nil {
-			return "", err
-		}
-		if err := a.store.Put(path, out, fi.ModTime(), fi.Size()); err != nil {
-			return "", &appError{Code: "cacheFailed", Detail: err.Error()}
-		}
+		return "", err
 	}
 
 	defDir := ""
@@ -280,39 +270,96 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 	if err != nil || fi.IsDir() {
 		return nil, &appError{Code: "fileNotFound", Detail: path}
 	}
-
-	out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size())
-	if err != nil {
-		return nil, &appError{Code: "cacheFailed", Detail: err.Error()}
-	}
-	if !hit {
-		mp, err := magick.Find()
-		if err != nil {
-			return nil, err
-		}
-		out = filepath.Join(a.store.Dir(), cacheName(path, fi)+".jpg")
-		if err := magick.Convert(mp, path, out); err != nil {
-			return nil, err
-		}
-		if err := a.store.Put(path, out, fi.ModTime(), fi.Size()); err != nil {
-			return nil, &appError{Code: "cacheFailed", Detail: err.Error()}
-		}
-	}
-
-	data, err := os.ReadFile(out)
-	if err != nil {
-		return nil, &appError{Code: "convertFailed", Detail: err.Error()}
+	if _, err := a.ensureConverted(path, fi); err != nil {
+		return nil, err
 	}
 	res := &OpenResult{
-		ImageURL: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data),
-		Name:     fi.Name(),
-		Index:    -1,
+		Name:  fi.Name(),
+		Index: -1,
 	}
 	if items, err := gallery.List(filepath.Dir(path)); err == nil {
 		res.Prev, res.Next, res.Index, res.Total = gallery.Nav(items, path)
 	}
 	_ = a.store.SetSetting("last.path", path)
+	a.prefetch(res.Prev, res.Next)
 	return res, nil
+}
+
+// GetImage возвращает data-URL сконвертированного файла БЕЗ побочных эффектов
+// (не пишет настройки, не запускает prefetch) — для фронтенд-кэша изображений.
+func (a *App) GetImage(path string) (string, error) {
+	if a.startErr != nil {
+		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
+	}
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return "", &appError{Code: "fileNotFound", Detail: path}
+	}
+	out, err := a.ensureConverted(path, fi)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		return "", &appError{Code: "convertFailed", Detail: err.Error()}
+	}
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data), nil
+}
+
+// ensureConverted — single-flight конвертация: параллельные запросы одного файла
+// (открытие + prefetch) ждут одну конвертацию, а не плодят процессы magick.
+func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {
+	if out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size()); err == nil && hit {
+		return out, nil
+	}
+	a.mu.Lock()
+	if ch, busy := a.inflight[path]; busy {
+		a.mu.Unlock()
+		<-ch
+		if out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size()); err == nil && hit {
+			return out, nil
+		}
+		return "", &appError{Code: "convertFailed", Detail: path}
+	}
+	ch := make(chan struct{})
+	a.inflight[path] = ch
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		delete(a.inflight, path)
+		a.mu.Unlock()
+		close(ch)
+	}()
+
+	mp, err := magick.Find()
+	if err != nil {
+		return "", err
+	}
+	out := filepath.Join(a.store.Dir(), cacheName(path, fi)+".jpg")
+	if err := magick.Convert(mp, path, out); err != nil {
+		_ = os.Remove(out)
+		return "", err
+	}
+	if err := a.store.Put(path, out, fi.ModTime(), fi.Size()); err != nil {
+		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
+	}
+	return out, nil
+}
+
+// prefetch греет кэш соседей в фоне — стрелки становятся мгновенными.
+func (a *App) prefetch(paths ...string) {
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		go func(p string) {
+			fi, err := os.Stat(p)
+			if err != nil || fi.IsDir() {
+				return
+			}
+			_, _ = a.ensureConverted(p, fi)
+		}(p)
+	}
 }
 
 func cacheName(path string, fi os.FileInfo) string {

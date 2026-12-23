@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage } from '../wailsjs/go/main/App';
 import type { main } from '../wailsjs/go/models';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 
@@ -45,6 +45,29 @@ const viewer = $<HTMLImageElement>('viewer');
 const nav = $('viewerNav');
 const errEl = $('error');
 
+// Фронтенд-кэш изображений (LRU на 8): стрелки попадают в память, мост не трогается.
+const imgCache = new Map<string, string>();
+const imgPending = new Map<string, Promise<string>>();
+function getImage(path: string): Promise<string> {
+  const hit = imgCache.get(path);
+  if (hit) return Promise.resolve(hit);
+  let p = imgPending.get(path);
+  if (!p) {
+    p = GetImage(path)
+      .then(url => {
+        imgCache.set(path, url);
+        if (imgCache.size > 8) {
+          const oldest = imgCache.keys().next().value;
+          if (oldest !== undefined) imgCache.delete(oldest);
+        }
+        return url;
+      })
+      .finally(() => imgPending.delete(path));
+    imgPending.set(path, p);
+  }
+  return p;
+}
+
 ['dragenter', 'dragover'].forEach(ev =>
   dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('hover'); }));
 ['dragleave', 'drop'].forEach(ev =>
@@ -60,7 +83,6 @@ function registerDrop() {
 if (document.readyState === 'complete') registerDrop();
 else window.addEventListener('load', registerDrop);
 
-// Кнопка открытия: вызывает Go-метод через биндинг.
 $('openBtn').addEventListener('click', async () => {
   const path = await OpenFileDialog();
   if (path) void open(path);
@@ -85,6 +107,7 @@ $('saveBtn').addEventListener('click', async () => {
   }
 });
 
+// --- спиннер (только если картинки нет в памяти) ---
 let spinnerTimer: number | undefined;
 function showSpinnerDelayed() {
   spinnerTimer = window.setTimeout(() => $('spinner').classList.remove('hidden'), 150);
@@ -96,15 +119,18 @@ function hideSpinner() {
 
 async function open(path: string) {
   hideError();
-  showSpinnerDelayed();
+  if (!imgCache.has(path)) showSpinnerDelayed();
   try {
-    current = await OpenHEIC(path);
+    current = await OpenHEIC(path); // только метаданные, лёгкий JSON
     currentPath = path;
-    viewer.src = current.imageUrl;
+    viewer.src = await getImage(path);
     viewer.classList.remove('hidden');
     nav.classList.remove('hidden');
     dropzone.querySelector('.hint')?.classList.add('hidden');
     updateCounter();
+    // греем соседей в память заранее
+    if (current.prev) void getImage(current.prev).catch(() => {});
+    if (current.next) void getImage(current.next).catch(() => {});
   } catch (e) {
     showError(localizeError(e));
   } finally {
