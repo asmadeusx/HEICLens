@@ -153,3 +153,104 @@ func (s *Store) GetSetting(key string) (string, bool, error) {
 	}
 	return v, true, nil
 }
+
+// All возвращает все настройки (для диалога).
+func (s *Store) All() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT key, value FROM settings`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	m := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		m[k] = v
+	}
+	return m, rows.Err()
+}
+
+// PurgeAll удаляет все записи кэша и их файлы.
+func (s *Store) PurgeAll() (int, error) {
+	rows, err := s.db.Query(`SELECT id, out_path FROM cache`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	type row struct {
+		id   int64
+		path string
+	}
+	var rs []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.path); err != nil {
+			return 0, err
+		}
+		rs = append(rs, r)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	deleted := 0
+	for _, r := range rs {
+		_ = os.Remove(r.path)
+		if _, err := s.db.Exec(`DELETE FROM cache WHERE id = ?`, r.id); err != nil {
+			return deleted, err
+		}
+		deleted++
+	}
+	return deleted, nil
+}
+
+// TrimToBytes удаляет наименее использованные записи, пока суммарный размер
+// файлов кэша не станет <= limit. limit <= 0 — не ограничивать.
+func (s *Store) TrimToBytes(limit int64) (int, error) {
+	if limit <= 0 {
+		return 0, nil
+	}
+	rows, err := s.db.Query(`SELECT id, out_path FROM cache ORDER BY last_used_at DESC`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	type row struct {
+		id   int64
+		path string
+	}
+	var keep []row
+	var total int64
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.path); err != nil {
+			return 0, err
+		}
+		fi, err := os.Stat(r.path)
+		if err != nil {
+			_ = os.Remove(r.path)
+			_, _ = s.db.Exec(`DELETE FROM cache WHERE id = ?`, r.id)
+			continue
+		}
+		total += fi.Size()
+		keep = append(keep, r)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	deleted := 0
+	for total > limit && len(keep) > 0 {
+		r := keep[len(keep)-1] // наименее свежий (сортировка DESC)
+		keep = keep[:len(keep)-1]
+		if fi, err := os.Stat(r.path); err == nil {
+			total -= fi.Size()
+		}
+		_ = os.Remove(r.path)
+		if _, err := s.db.Exec(`DELETE FROM cache WHERE id = ?`, r.id); err != nil {
+			return deleted, err
+		}
+		deleted++
+	}
+	return deleted, nil
+}

@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -115,5 +116,39 @@ func TestSettingsRoundtrip(t *testing.T) {
 	v, ok, err := s.GetSetting("win.w")
 	if err != nil || !ok || v != "1280" {
 		t.Fatalf("ожидали 1280: v=%q ok=%v err=%v", v, ok, err)
+	}
+}
+
+func TestTrimToBytes(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	now := time.Now()
+	for i, size := range []int64{1000, 2000} {
+		p := filepath.Join(dir, fmt.Sprintf("f%d.jpg", i))
+		if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Put(fmt.Sprintf("src%d", i), p, now, size); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// лимит меньше суммы (3000) — самая старая запись уйдёт
+	n, err := s.TrimToBytes(2500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("ожидали 1 удаление, получили %d", n)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "f0.jpg")); err == nil {
+		t.Fatal("старый файл должен быть удалён")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "f1.jpg")); err != nil {
+		t.Fatal("свежий файл должен остаться")
 	}
 }

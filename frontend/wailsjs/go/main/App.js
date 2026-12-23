@@ -29,3 +29,11 @@ export function OpenHEIC(arg1) {
 export function SaveJPG(arg1) {
   return window['go']['main']['App']['SaveJPG'](arg1);
 }
+
+export function SetSettingValue(arg1, arg2) {
+  return window['go']['main']['App']['SetSettingValue'](arg1, arg2);
+}
+
+export function Settings() {
+  return window['go']['main']['App']['Settings']();
+}

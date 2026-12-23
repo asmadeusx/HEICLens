@@ -63,6 +63,11 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 	_, _ = a.store.Purge(7 * 24 * time.Hour)
+	if v, ok, err := a.store.GetSetting("cache.max_mb"); err == nil && ok {
+		if mb, err := strconv.Atoi(v); err == nil && mb > 0 {
+			_, _ = a.store.TrimToBytes(int64(mb) << 20)
+		}
+	}
 	a.restoreWindowState()
 }
 
@@ -99,6 +104,9 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		_ = a.store.SetSetting("win.x", strconv.Itoa(x))
 		_ = a.store.SetSetting("win.y", strconv.Itoa(y))
 	}
+	if v, ok, _ := a.store.GetSetting("cache.purge_on_exit"); ok && v == "1" {
+		_, _ = a.store.PurgeAll()
+	}
 	return false // закрытию не препятствуем
 }
 
@@ -116,6 +124,37 @@ type VersionInfo struct {
 
 func (a *App) GetVersion() VersionInfo {
 	return VersionInfo{Version: version.Version, Commit: version.Commit, Date: version.Date}
+}
+
+// Settings возвращает все настройки для диалога.
+func (a *App) Settings() (map[string]string, error) {
+	if a.store == nil {
+		return map[string]string{}, nil
+	}
+	return a.store.All()
+}
+
+// SetSettingValue сохраняет настройку из диалога. Смена качества чистит кэш,
+// чтобы старые jpg не отдавались под новым качеством; смена лимита триммит сразу.
+func (a *App) SetSettingValue(key, value string) error {
+	if a.store == nil {
+		return &appError{Code: "cacheFailed", Detail: "store not initialized"}
+	}
+	old, had, _ := a.store.GetSetting(key)
+	if err := a.store.SetSetting(key, value); err != nil {
+		return &appError{Code: "cacheFailed", Detail: err.Error()}
+	}
+	switch key {
+	case "jpeg.quality":
+		if had && old != value {
+			_, _ = a.store.PurgeAll()
+		}
+	case "cache.max_mb":
+		if mb, err := strconv.Atoi(value); err == nil && mb > 0 {
+			_, _ = a.store.TrimToBytes(int64(mb) << 20)
+		}
+	}
+	return nil
 }
 
 // OpenFileDialog открывает системный диалог выбора файла (HEIC/HEIF/AVIF).
@@ -350,7 +389,7 @@ func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {
 		return "", err
 	}
 	out := filepath.Join(a.store.Dir(), cacheName(path, fi)+".jpg")
-	if err := magick.Convert(mp, path, out); err != nil {
+	if err := magick.Convert(mp, path, out, a.jpegQuality()); err != nil {
 		_ = os.Remove(out)
 		return "", err
 	}
@@ -379,4 +418,15 @@ func (a *App) prefetch(paths ...string) {
 func cacheName(path string, fi os.FileInfo) string {
 	h := sha1.Sum(fmt.Appendf(nil, "%s|%d|%d", path, fi.ModTime().Unix(), fi.Size()))
 	return hex.EncodeToString(h[:8])
+}
+
+func (a *App) jpegQuality() int {
+	if a.store != nil {
+		if v, ok, err := a.store.GetSetting("jpeg.quality"); err == nil && ok {
+			if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 100 {
+				return n
+			}
+		}
+	}
+	return 92
 }

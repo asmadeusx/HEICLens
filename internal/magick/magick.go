@@ -3,10 +3,10 @@ package magick
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -45,10 +45,10 @@ func Find() (string, error) {
 			return p, nil
 		}
 	}
-	return "", &Error{Code: ErrCodeNotFound}
+	return "", &Error{Code: ErrCodeNotFound, Detail: "magick.exe not found next to app, in HEICLENS_MAGICK or PATH"}
 }
 
-// HasHEIC — есть ли у сборки делегат HEIC.
+// HasHEIC проверяет, что сборка magick умеет декодировать HEIC.
 func HasHEIC(magickPath string) bool {
 	cmd := exec.Command(magickPath, "-list", "format")
 	hideWindow(cmd)
@@ -59,22 +59,19 @@ func HasHEIC(magickPath string) bool {
 	return strings.Contains(string(out), "HEIC")
 }
 
-// Convert пишет основное изображение ([0], не thumbnail) в dst (jpg/png по расширению).
-func Convert(magickPath, src, dst string) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return &Error{Code: ErrCodeConvert, Detail: err.Error()}
+// Convert декодирует первый кадр HEIC/HEIF/AVIF в JPEG с качеством quality (1..100).
+// quality вне диапазона = 92 по умолчанию.
+func Convert(mp, src, dst string, quality int) error {
+	if quality <= 0 || quality > 100 {
+		quality = 92
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-
-	cmd := exec.CommandContext(ctx, magickPath, src+"[0]", "-quality", "92", dst)
+	cmd := exec.CommandContext(ctx, mp, src+"[0]", "-quality", strconv.Itoa(quality), dst)
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return &Error{Code: ErrCodeConvert, Detail: fmt.Sprintf("%v: %s", err, strings.TrimSpace(string(out)))}
-	}
-	if !fileExists(dst) {
-		return &Error{Code: ErrCodeConvert, Detail: "empty output"}
+		return &Error{Code: ErrCodeConvert, Detail: strings.TrimSpace(string(out)) + ": " + err.Error()}
 	}
 	return nil
 }
