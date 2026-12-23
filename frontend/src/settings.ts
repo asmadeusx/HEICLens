@@ -12,10 +12,10 @@ export async function openSettings(showToast: (msg: string, kind: 'ok' | 'error'
   const themeSelect = form.querySelector('select[name="theme"]') as HTMLSelectElement;
 
   const s = await Settings();
-  qualityInput.value = s['jpeg.quality'] || '92';
+  qualityInput.value = s['jpeg.quality'] || '80';
   qualityValue.textContent = qualityInput.value;
-  cacheMaxInput.value = s['cache.max_mb'] || '0';
-  purgeOnExitInput.checked = s['cache.purge_on_exit'] === '1';
+  cacheMaxInput.value = s['cache.max_mb'] || '100';
+  purgeOnExitInput.checked = (s['cache.purge_on_exit'] || '1') === '1';
   themeSelect.value = getTheme();
 
   qualityInput.addEventListener('input', () => {

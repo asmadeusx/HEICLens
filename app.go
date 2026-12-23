@@ -63,12 +63,27 @@ func (a *App) startup(ctx context.Context) {
 		return
 	}
 	_, _ = a.store.Purge(7 * 24 * time.Hour)
+	a.ensureDefaults()
 	if v, ok, err := a.store.GetSetting("cache.max_mb"); err == nil && ok {
 		if mb, err := strconv.Atoi(v); err == nil && mb > 0 {
 			_, _ = a.store.TrimToBytes(int64(mb) << 20)
 		}
 	}
 	a.restoreWindowState()
+}
+
+// ensureDefaults записывает значения по умолчанию при первом запуске.
+func (a *App) ensureDefaults() {
+	defaults := map[string]string{
+		"jpeg.quality":        "80",
+		"cache.max_mb":        "100",
+		"cache.purge_on_exit": "1",
+	}
+	for k, v := range defaults {
+		if _, ok, _ := a.store.GetSetting(k); !ok {
+			_ = a.store.SetSetting(k, v)
+		}
+	}
 }
 
 func (a *App) restoreWindowState() {
@@ -428,5 +443,5 @@ func (a *App) jpegQuality() int {
 			}
 		}
 	}
-	return 92
+	return 80
 }
