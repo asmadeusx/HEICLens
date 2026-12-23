@@ -39,9 +39,14 @@ $patterns = @(
 $before = (Get-ChildItem $Dir -Recurse -File | Measure-Object Length -Sum).Sum
 $removed = @()
 
-$candidates = Get-ChildItem $Dir -File | Where-Object {
+# Portable-сборка модульная: делегаты вшиты в coder-DLL внутри modules-*/coders|filters.
+# Оставляем только heic/heif/avif + jpeg; остальные модули — кандидаты (smoke-откат страхует).
+$keep = 'heic|heif|avif|jpeg|jpg'
+$candidates = Get-ChildItem $Dir -Recurse -File | Where-Object {
   $n = $_.Name.ToLower()
-  ($n -notlike 'magick*') -and @($patterns | Where-Object { $n -like "*$_*" }).Count -gt 0
+  if ($n -like 'magick*') { return $false }
+  if ($_.DirectoryName -match 'modules') { return $n -notmatch $keep }
+  return @($patterns | Where-Object { $n -like "*$_*" }).Count -gt 0
 }
 foreach ($f in $candidates) {
   $bak = "$($f.FullName).trimbak"
@@ -55,7 +60,7 @@ foreach ($f in $candidates) {
 }
 
 # Каталоги и артефакты сборки, не нужные в рантайме (лицензии-тексты НЕ трогаем).
-foreach ($d in @('fonts', 'share', 'include', 'pkgconfig', 'www', 'doc', 'docs')) {
+foreach ($d in @('fonts', 'share', 'include', 'pkgconfig', 'www', 'doc', 'docs', 'images')) {
   $p = Join-Path $Dir $d
   if (Test-Path $p) { Remove-Item $p -Recurse -Force; $removed += "$d/" }
 }
