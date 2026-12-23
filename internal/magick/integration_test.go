@@ -24,7 +24,7 @@ func TestConvertHEIC(t *testing.T) {
 		t.Fatal("magick build has no HEIC delegate")
 	}
 	dst := filepath.Join(t.TempDir(), "out.jpg")
-	if err := Convert(mp, src, dst); err != nil {
+	if err := Convert(mp, src, dst, 80); err != nil {
 		t.Fatalf("convert: %v", err)
 	}
 }
