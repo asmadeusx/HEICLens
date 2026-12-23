@@ -127,13 +127,14 @@ func TestTrimToBytes(t *testing.T) {
 	}
 	defer s.Close()
 
-	now := time.Now()
 	for i, size := range []int64{1000, 2000} {
 		p := filepath.Join(dir, fmt.Sprintf("f%d.jpg", i))
 		if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Put(fmt.Sprintf("src%d", i), p, now, size); err != nil {
+		// Разные mtime + id гарантируют детерминированный порядок при TrimToBytes.
+		mtime := time.Now().Add(-time.Duration(2-i) * time.Second)
+		if err := s.Put(fmt.Sprintf("src%d", i), p, mtime, size); err != nil {
 			t.Fatal(err)
 		}
 	}

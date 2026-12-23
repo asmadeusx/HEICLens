@@ -211,7 +211,7 @@ func (s *Store) TrimToBytes(limit int64) (int, error) {
 	if limit <= 0 {
 		return 0, nil
 	}
-	rows, err := s.db.Query(`SELECT id, out_path FROM cache ORDER BY last_used_at DESC`)
+	rows, err := s.db.Query(`SELECT id, out_path FROM cache ORDER BY last_used_at DESC, id DESC`)
 	if err != nil {
 		return 0, err
 	}
