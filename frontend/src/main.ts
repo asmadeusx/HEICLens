@@ -3,7 +3,7 @@ import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
 import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir } from '../wailsjs/go/main/App';
-import { OnFileDrop } from '../wailsjs/runtime/runtime';
+import { OnFileDrop, WindowFullscreen, WindowUnfullscreen } from '../wailsjs/runtime/runtime';
 
 applyI18n();
 document.title = t('app.title');
@@ -68,6 +68,7 @@ let currentPath: string | null = null;
 let openSeq = 0; // latest-wins только для async-рендера
 const dropzone = $('dropzone');
 const viewer = $<HTMLImageElement>('viewer');
+const stage = $('stage');
 const nav = $('viewerNav');
 
 function dirOf(p: string): string {
@@ -170,7 +171,7 @@ function updateCounter() {
 function applyNow(path: string, url: string) {
   currentPath = path;
   viewer.src = url;
-  viewer.classList.remove('hidden');
+  stage.classList.remove('hidden');
   nav.classList.remove('hidden');
   dropzone.querySelector('.hint')?.classList.add('hidden');
   updateCounter();
@@ -182,6 +183,114 @@ function applyNow(path: string, url: string) {
     warm(items[(pos + 2) % n]); // запас на удержание
   }
 }
+
+// --- zoom / pan / fit: только transform, без layout-масштабирования ---
+let imgW = 0, imgH = 0;
+let scale = 1, fitScale = 1, panX = 0, panY = 0;
+let mode: 'fit' | 'custom' = 'fit';
+let raf = 0;
+let fullscreen = false;
+
+function applyTransform() {
+  const r = stage.getBoundingClientRect();
+  const tx = (r.width - imgW * scale) / 2 + panX;
+  const ty = (r.height - imgH * scale) / 2 + panY;
+  viewer.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+  stage.classList.toggle('zoomed', scale > fitScale + 1e-6);
+  const badge = $('zoomBadge');
+  if (mode === 'fit') badge.classList.add('hidden');
+  else {
+    badge.classList.remove('hidden');
+    badge.textContent = Math.round(scale * 100) + '%';
+  }
+}
+function scheduleApply() {
+  if (!raf) raf = requestAnimationFrame(() => { raf = 0; applyTransform(); });
+}
+function computeFit() {
+  const r = stage.getBoundingClientRect();
+  if (!imgW || !imgH || !r.width || !r.height) return;
+  fitScale = Math.min(r.width / imgW, r.height / imgH);
+  if (mode === 'fit') { scale = fitScale; panX = 0; panY = 0; }
+  scheduleApply();
+}
+function resetFit() {
+  mode = 'fit';
+  computeFit();
+}
+function zoomAt(cx: number, cy: number, next: number) {
+  const r = stage.getBoundingClientRect();
+  const tx = (r.width - imgW * scale) / 2 + panX;
+  const ty = (r.height - imgH * scale) / 2 + panY;
+  const ix = (cx - tx) / scale;
+  const iy = (cy - ty) / scale;
+  scale = Math.min(Math.max(next, fitScale * 0.25), 32);
+  mode = 'custom';
+  panX = cx - ix * scale - (r.width - imgW * scale) / 2;
+  panY = cy - iy * scale - (r.height - imgH * scale) / 2;
+  scheduleApply();
+}
+function zoomAtCenter(next: number) {
+  const r = stage.getBoundingClientRect();
+  zoomAt(r.width / 2, r.height / 2, next);
+}
+function toggleFullscreen() {
+  fullscreen = !fullscreen;
+  if (fullscreen) WindowFullscreen();
+  else WindowUnfullscreen();
+}
+
+new ResizeObserver(computeFit).observe(stage);
+viewer.addEventListener('load', () => {
+  imgW = viewer.naturalWidth;
+  imgH = viewer.naturalHeight;
+  mode = 'fit';
+  panX = 0;
+  panY = 0;
+  computeFit();
+});
+stage.addEventListener('wheel', e => {
+  if (!imgW || inControls(e)) return;
+  e.preventDefault();
+  const r = stage.getBoundingClientRect();
+  zoomAt(e.clientX - r.left, e.clientY - r.top, scale * Math.exp(-e.deltaY * 0.0015));
+}, { passive: false });
+
+let dragging = false, lx = 0, ly = 0;
+function inControls(e: Event): boolean {
+  return !!(e.target as HTMLElement)?.closest?.('.zoom-controls');
+}
+function endPan() {
+  dragging = false;
+  stage.classList.remove('panning');
+}
+stage.addEventListener('pointerdown', e => {
+  if (inControls(e) || e.button !== 0) return;
+  if (mode !== 'custom' || scale <= fitScale + 1e-6) return;
+  e.preventDefault(); // иначе WebView2 уводит движение в native drag/выделение
+  dragging = true;
+  lx = e.clientX;
+  ly = e.clientY;
+  stage.classList.add('panning');
+  stage.setPointerCapture(e.pointerId);
+});
+window.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  panX += e.clientX - lx;
+  panY += e.clientY - ly;
+  lx = e.clientX;
+  ly = e.clientY;
+  scheduleApply();
+});
+window.addEventListener('pointerup', endPan);
+window.addEventListener('pointercancel', endPan);
+stage.addEventListener('dblclick', e => {
+  if (inControls(e)) return;
+  if (mode === 'fit') zoomAtCenter(1);
+  else resetFit();
+});
+$('zoomFitBtn').addEventListener('click', resetFit);
+$('zoomActualBtn').addEventListener('click', () => zoomAtCenter(1));
 
 function show(path: string) {
   const hit = imgCache.get(path);
@@ -260,6 +369,7 @@ bindHold($('nextBtn'), 1);
 document.addEventListener('keydown', e => {
   const tag = (e.target as HTMLElement)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
   switch (e.key) {
     case 'ArrowRight':
     case ' ':
@@ -280,6 +390,14 @@ document.addEventListener('keydown', e => {
     case 'End':
       e.preventDefault();
       if (items.length) { pos = items.length - 1; updateCounter(); show(items[pos]); }
+      break;
+    case '1':
+      e.preventDefault();
+      zoomAtCenter(1);
+      break;
+    case '0':
+      e.preventDefault();
+      resetFit();
       break;
     case 'Escape':
       hideToast();

@@ -44,7 +44,14 @@
     </div>
     <p class="hint" data-i18n="drop.hint">Перетащи .heic сюда или открой файл</p>
     <button id="openBtn" data-i18n="open.btn">Открыть файл…</button>
-    <img id="viewer" class="hidden" alt="" />
+    <div id="stage" class="stage hidden">
+      <img id="viewer" alt="" draggable="false" />
+      <div class="zoom-controls">
+        <button id="zoomFitBtn" class="zoom-btn" data-i18n="zoom.fit">Вписать</button>
+        <span id="zoomBadge" class="zoom-badge hidden"></span>
+        <button id="zoomActualBtn" class="zoom-btn" data-i18n="zoom.actual">Оригинал</button>
+      </div>
+    </div>
     <div id="viewerNav" class="hidden">
       <button id="prevBtn" class="nav-btn">‹</button>
       <span id="counter"></span>

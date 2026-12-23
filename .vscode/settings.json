@@ -1,3 +1,6 @@
-  {
-    "go.buildFlags": ["-tags=integration"]
+{
+  "json.schemaDownload.trustedDomains": {
+    "https://wails.io": true,
+    "https://*.wails.io": true
   }
+}
