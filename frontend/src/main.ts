@@ -13,15 +13,17 @@ function $<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
-// --- DOM-элементы объявлены ДО любых функций, которые их используют (иначе TDZ) ---
+// --- DOM-константы ДО любых функций (иначе TDZ) ---
 const dropzone = $('dropzone');
 const viewer = $<HTMLImageElement>('viewer');
 const stage = $('stage');
 const nav = $('viewerNav');
 const filmstrip = $('filmstrip');
 const thumbEls = new Map<string, HTMLImageElement>();
+let thumbItems: { path: string; el: HTMLImageElement }[] = [];
 const exifPanel = $('exifPanel');
 const exifList = $('exifList');
+const stripModeBtn = $('stripModeBtn');
 
 // --- состояние навигации ---
 let items: string[] = [];
@@ -56,6 +58,36 @@ function syncTheme() {
 syncTheme();
 $('themeToggle').addEventListener('click', () => { toggleTheme(); syncTheme(); });
 
+// --- режимы ленты ---
+type StripMode = 'strip' | 'grid' | 'carousel';
+const STRIP_MODES: StripMode[] = ['strip', 'grid', 'carousel'];
+const STRIP_ICONS: Record<StripMode, string> = { strip: '▤', grid: '▦', carousel: '◉' };
+let stripMode = (localStorage.getItem('heiclens.stripMode') as StripMode) || 'strip';
+if (!STRIP_MODES.includes(stripMode)) stripMode = 'strip';
+
+function getStripModeTitle(): string {
+  return {
+    strip: t('filmstrip.mode.strip'),
+    grid: t('filmstrip.mode.grid'),
+    carousel: t('filmstrip.mode.carousel'),
+  }[stripMode];
+}
+
+function applyStripMode() {
+  filmstrip.classList.toggle('grid', stripMode === 'grid');
+  filmstrip.classList.toggle('carousel', stripMode === 'carousel');
+  stripModeBtn.textContent = STRIP_ICONS[stripMode];
+  stripModeBtn.title = getStripModeTitle();
+  mountThumbs();
+  syncFilmstripActive();
+}
+function cycleStripMode() {
+  stripMode = STRIP_MODES[(STRIP_MODES.indexOf(stripMode) + 1) % STRIP_MODES.length];
+  localStorage.setItem('heiclens.stripMode', stripMode);
+  applyStripMode();
+}
+stripModeBtn.addEventListener('click', cycleStripMode);
+
 // --- язык (флаги) ---
 function syncA11y() {
   $('toastClose').setAttribute('aria-label', t('toast.close'));
@@ -64,6 +96,13 @@ function syncA11y() {
   filmstrip.setAttribute('aria-label', t('filmstrip.label'));
   $('exifBtn').title = t('exif.btn');
   $('exifClose').setAttribute('aria-label', t('exif.close'));
+const STRIP_MODE_TITLES: Record<StripMode, string> = {
+  strip: t('filmstrip.mode.strip'),
+  grid: t('filmstrip.mode.grid'),
+  carousel: t('filmstrip.mode.carousel'),
+};
+// ...
+stripModeBtn.title = STRIP_MODE_TITLES[stripMode];
 }
 function syncLangFlags() {
   document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
@@ -125,7 +164,7 @@ function warm(path: string | undefined) {
   if (path) void getImage(path).catch(() => {});
 }
 
-// --- метаданные (debounce, не на пути рендера) ---
+// --- метаданные (debounce) ---
 let metaTimer: number | undefined;
 function scheduleMeta(path: string) {
   if (metaTimer) clearTimeout(metaTimer);
@@ -151,7 +190,7 @@ $('openBtn').addEventListener('click', async () => {
     const path = await OpenFileDialog();
     if (path) void open(path);
   } catch (e) {
-    showError(localizeError(e)); // молча больше не падаем
+    showError(localizeError(e));
   }
 });
 
@@ -166,10 +205,28 @@ $('saveBtn').addEventListener('click', async () => {
   }
 });
 
-// --- спиннер ---
+// --- спиннер + часы + таймаут ---
+const OPEN_TIMEOUT_MS = 75000;
 let spinnerTimer: number | undefined;
+let spinnerTick: number | undefined;
+function spinnerLabel(): HTMLSpanElement | null {
+  return $('spinner').querySelector('span[data-i18n]');
+}
 function showSpinnerDelayed() {
   spinnerTimer = window.setTimeout(() => $('spinner').classList.remove('hidden'), 150);
+}
+function startSpinnerClock() {
+  const started = Date.now();
+  if (spinnerTick) clearInterval(spinnerTick);
+  spinnerTick = window.setInterval(() => {
+    const l = spinnerLabel();
+    if (l) l.textContent = `${t('loading')} ${Math.round((Date.now() - started) / 1000)} с`;
+  }, 1000);
+}
+function stopSpinnerClock() {
+  if (spinnerTick) { clearInterval(spinnerTick); spinnerTick = undefined; }
+  const l = spinnerLabel();
+  if (l) l.textContent = t('loading');
 }
 function hideSpinner() {
   if (spinnerTimer) { clearTimeout(spinnerTimer); spinnerTimer = undefined; }
@@ -190,32 +247,13 @@ function applyNow(path: string, url: string) {
   updateCounter();
   syncFilmstripActive();
   hideSpinner();
-  if (exifPanel.classList.contains('open')) void refreshExif().catch(() => {});
   const n = items.length;
   if (n > 1 && pos >= 0) {
     warm(items[(pos + 1) % n]);
     warm(items[(pos - 1 + n) % n]);
     warm(items[(pos + 2) % n]);
   }
-}
-
-const OPEN_TIMEOUT_MS = 75000;
-let spinnerTick: number | undefined;
-function spinnerLabel(): HTMLSpanElement | null {
-  return $('spinner').querySelector('span[data-i18n]');
-}
-function startSpinnerClock() {
-  const started = Date.now();
-  if (spinnerTick) clearInterval(spinnerTick);
-  spinnerTick = window.setInterval(() => {
-    const l = spinnerLabel();
-    if (l) l.textContent = `${t('loading')} ${Math.round((Date.now() - started) / 1000)} с`;
-  }, 1000);
-}
-function stopSpinnerClock() {
-  if (spinnerTick) { clearInterval(spinnerTick); spinnerTick = undefined; }
-  const l = spinnerLabel();
-  if (l) l.textContent = t('loading');
+  if (exifPanel.classList.contains('open')) void refreshExif().catch(() => {});
 }
 
 function show(path: string) {
@@ -267,39 +305,108 @@ async function open(path: string) {
   if (pos < 0) pos = 0;
   updateCounter();
   renderFilmstrip();
-  show(items[pos]); // показываем элемент списка, а не то, что бросили (могло быть папкой)
+  show(items[pos]);
 }
 
 // --- лента миниатюр ---
+function mountThumbs() {
+  filmstrip.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  if (stripMode === 'carousel' && thumbItems.length > 7) {
+    const half = 3;
+    const start = Math.min(Math.max(pos - half, 0), thumbItems.length - 7);
+    for (const it of thumbItems.slice(start, start + 7)) frag.appendChild(it.el);
+  } else {
+    for (const it of thumbItems) frag.appendChild(it.el);
+  }
+  filmstrip.appendChild(frag);
+}
+
 function renderFilmstrip() {
   if (filmstrip.dataset.dir === itemsDir) {
     syncFilmstripActive();
     return;
   }
   filmstrip.dataset.dir = itemsDir;
-  filmstrip.innerHTML = '';
+  thumbItems = [];
   thumbEls.clear();
   if (items.length < 2) {
     filmstrip.classList.add('hidden');
     return;
   }
   filmstrip.classList.remove('hidden');
-  const frag = document.createDocumentFragment();
   items.forEach((p, i) => {
     const img = document.createElement('img');
     img.className = 'thumb';
     img.alt = baseOf(p);
+    img.dataset.idx = String(i);
     img.addEventListener('click', () => {
-      pos = i;
+      pos = Number(img.dataset.idx);
       updateCounter();
       show(p);
     });
     thumbEls.set(p, img);
-    frag.appendChild(img);
+    thumbItems.push({ path: p, el: img });
   });
-  filmstrip.appendChild(frag);
+  mountThumbs();
   void fillThumbs(priorityOrder());
   syncFilmstripActive();
+}
+
+function priorityOrder(): string[] {
+  const n = items.length;
+  if (n === 0) return [];
+  const start = Math.max(pos, 0);
+  const order: string[] = [];
+  const seen = new Set<number>();
+  for (let d = 0; d < n; d++) {
+    for (const s of d === 0 ? [0] : [d, -d]) {
+      const i = (((start + s) % n) + n) % n;
+      if (!seen.has(i)) {
+        seen.add(i);
+        order.push(items[i]);
+      }
+    }
+  }
+  return order;
+}
+
+let fillGen = 0;
+async function fillThumbs(paths: string[]) {
+  const gen = ++fillGen;
+  const queue = [...paths];
+  const total = queue.length;
+  let done = 0;
+  const pill = $('thumbProgress');
+  pill.classList.remove('hidden');
+  pill.textContent = `0 / ${total}`;
+  const workers = Array.from({ length: 2 }, async () => {
+    for (;;) {
+      if (gen !== fillGen) return;
+      const p = queue.shift();
+      if (!p) return;
+      try {
+        const url = await GetThumb(p);
+        if (gen !== fillGen) return;
+        const el = thumbEls.get(p);
+        if (el) el.src = url;
+      } catch { /* миниатюра не критична */ }
+      done++;
+      pill.textContent = `${done} / ${total}`;
+    }
+  });
+  await Promise.all(workers);
+  if (gen === fillGen) pill.classList.add('hidden');
+}
+
+function syncFilmstripActive() {
+  const active = pos >= 0 ? items[pos] : undefined;
+  thumbEls.forEach((el, p) => el.classList.toggle('active', p === active));
+  if (stripMode === 'carousel') {
+    mountThumbs();
+  } else if (active) {
+    thumbEls.get(active)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }
 }
 
 // --- панель EXIF ---
@@ -344,60 +451,6 @@ $('exifBtn').addEventListener('click', () => {
 });
 $('exifClose').addEventListener('click', () => exifPanel.classList.remove('open'));
 
-let fillGen = 0;
-
-// Приоритет: текущий кадр и соседи по кругу, остальное — фоном.
-function priorityOrder(): string[] {
-  const n = items.length;
-  if (n === 0) return [];
-  const start = Math.max(pos, 0);
-  const order: string[] = [];
-  const seen = new Set<number>();
-  for (let d = 0; d < n; d++) {
-    for (const s of d === 0 ? [0] : [d, -d]) {
-      const i = (((start + s) % n) + n) % n;
-      if (!seen.has(i)) {
-        seen.add(i);
-        order.push(items[i]);
-      }
-    }
-  }
-  return order;
-}
-
-async function fillThumbs(paths: string[]) {
-  const gen = ++fillGen;
-  const queue = [...paths];
-  const total = queue.length;
-  let done = 0;
-  const pill = $('thumbProgress');
-  pill.classList.remove('hidden');
-  pill.textContent = `0 / ${total}`;
-  const workers = Array.from({ length: 2 }, async () => {
-    for (;;) {
-      if (gen !== fillGen) return;
-      const p = queue.shift();
-      if (!p) return;
-      try {
-        const url = await GetThumb(p);
-        if (gen !== fillGen) return;
-        const el = thumbEls.get(p);
-        if (el) el.src = url;
-      } catch { /* миниатюра не критична */ }
-      done++;
-      pill.textContent = `${done} / ${total}`;
-    }
-  });
-  await Promise.all(workers);
-  if (gen === fillGen) pill.classList.add('hidden');
-}
-
-function syncFilmstripActive() {
-  const active = pos >= 0 ? items[pos] : undefined;
-  thumbEls.forEach((el, p) => el.classList.toggle('active', p === active));
-  if (active) thumbEls.get(active)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-}
-
 // --- удержание стрелок ---
 const STEP_MIN_MS = 90;
 let lastStepAt = 0;
@@ -437,6 +490,7 @@ document.addEventListener('keydown', e => {
   const tag = (e.target as HTMLElement)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
+  if (e.code === 'KeyV') { e.preventDefault(); cycleStripMode(); return; }
   switch (e.key) {
     case 'ArrowRight':
     case ' ':
@@ -580,6 +634,8 @@ stage.addEventListener('dblclick', e => {
 $('zoomFitBtn').addEventListener('click', resetFit);
 $('zoomActualBtn').addEventListener('click', () => zoomAtCenter(1));
 
+applyStripMode();
+
 // --- версия, обновления, about, настройки ---
 void (async () => {
   try {
@@ -607,7 +663,7 @@ void (async () => {
 $('dlgClose').addEventListener('click', () => ($('updateDlg') as HTMLDialogElement).close());
 $('settingsBtn').addEventListener('click', () => {
   void openSettings((msg, kind) => showToast(msg, kind))
-    .catch(e => showError(localizeError(e))); // молча больше не падаем
+    .catch(e => showError(localizeError(e)));
 });
 $('aboutBtn').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).showModal());
 $('aboutClose').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).close());
