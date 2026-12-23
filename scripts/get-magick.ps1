@@ -11,3 +11,4 @@ if (-not $7z) { $7z = "$env:ProgramFiles\7-Zip\7z.exe" }
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 & $7z x -y "-o$Dest" $tmp | Out-Null
 & "$Dest\magick.exe" -version
+& (Join-Path $PSScriptRoot 'trim-magick.ps1')
