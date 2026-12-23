@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -134,7 +133,6 @@ func (a *App) restoreWindowState() {
 
 // beforeClose сохраняет геометрию из кэша (без вызовов runtime!) и чистит кэш по настройке.
 func (a *App) beforeClose(ctx context.Context) bool {
-	log.Printf("[diag] beforeClose enter")
 	if a.store != nil {
 		a.geomMu.Lock()
 		w, h, x, y := a.geomW, a.geomH, a.geomX, a.geomY
@@ -149,7 +147,6 @@ func (a *App) beforeClose(ctx context.Context) bool {
 			_, _ = a.store.PurgeAll()
 		}
 	}
-	log.Printf("[diag] beforeClose exit")
 	return false // закрытию не препятствуем
 }
 
@@ -171,12 +168,10 @@ func (a *App) GetVersion() VersionInfo {
 
 // Settings возвращает все настройки для диалога.
 func (a *App) Settings() (map[string]string, error) {
-	log.Printf("[diag] Settings enter")
 	if a.store == nil {
 		return map[string]string{}, nil
 	}
 	m, err := a.store.All()
-	log.Printf("[diag] Settings exit: err=%v", err)
 	return m, err
 }
 
@@ -205,7 +200,6 @@ func (a *App) SetSettingValue(key, value string) error {
 
 // OpenFileDialog открывает системный диалог выбора файла (HEIC/HEIF/AVIF).
 func (a *App) OpenFileDialog() (string, error) {
-	log.Printf("[diag] OpenFileDialog enter")
 	opts := runtime.OpenDialogOptions{
 		Title: "Open HEIC/HEIF/AVIF",
 		Filters: []runtime.FileFilter{
@@ -218,7 +212,6 @@ func (a *App) OpenFileDialog() (string, error) {
 		}
 	}
 	res, err := runtime.OpenFileDialog(a.ctx, opts)
-	log.Printf("[diag] OpenFileDialog exit: %q err=%v", res, err)
 	return res, err
 }
 
@@ -376,7 +369,6 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 // GetImage возвращает data-URL сконвертированного файла БЕЗ побочных эффектов
 // (не пишет настройки, не запускает prefetch) — для фронтенд-кэша изображений.
 func (a *App) GetImage(path string) (string, error) {
-	log.Printf("[diag] GetImage enter: %s", path)
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
@@ -439,10 +431,8 @@ func (a *App) ListDir(path string) ([]string, error) {
 // (открытие + prefetch) ждут одну конвертацию, а не плодят процессы magick.
 func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {
 	if out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size()); err == nil && hit {
-		log.Printf("[diag] ensureConverted cache hit: %s", path)
 		return out, nil
 	}
-	log.Printf("[diag] ensureConverted cache miss: %s", path)
 	a.mu.Lock()
 	if ch, busy := a.inflight[path]; busy {
 		a.mu.Unlock()
@@ -467,7 +457,6 @@ func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {
 		return "", err
 	}
 	out := filepath.Join(a.store.Dir(), cacheName(path, fi)+".jpg")
-	log.Printf("[diag] magick.Convert start: %s", path)
 	if err := magick.Convert(mp, path, out, a.jpegQuality()); err != nil {
 		_ = os.Remove(out)
 		return "", err
@@ -475,7 +464,6 @@ func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {
 	if err := a.store.Put(path, out, fi.ModTime(), fi.Size()); err != nil {
 		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
 	}
-	log.Printf("[diag] ensureConverted done: %s", path)
 	return out, nil
 }
 
