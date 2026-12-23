@@ -38,10 +38,13 @@ func Open(baseDir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", filepath.Join(dir, "heiclens.db"))
+	db, err := sql.Open("sqlite", filepath.Join(dir, "heiclens.db")+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		return nil, err
 	}
+	// Один писатель на процесс: сериализуем доступ, иначе параллельные
+	// prefetch + открытие ловят SQLITE_BUSY ("database is locked").
+	db.SetMaxOpenConns(1)
 	for _, stmt := range schema {
 		if _, err := db.Exec(stmt); err != nil {
 			db.Close()

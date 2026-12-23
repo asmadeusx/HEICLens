@@ -306,6 +306,20 @@ func (a *App) GetImage(path string) (string, error) {
 	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data), nil
 }
 
+// ListDir возвращает отсортированные пути поддерживаемых файлов папки,
+// в которой лежит path — для синхронной навигации на фронтенде.
+func (a *App) ListDir(path string) ([]string, error) {
+	items, err := gallery.List(filepath.Dir(path))
+	if err != nil {
+		return nil, &appError{Code: "fileNotFound", Detail: err.Error()}
+	}
+	paths := make([]string, 0, len(items))
+	for _, it := range items {
+		paths = append(paths, it.Path)
+	}
+	return paths, nil
+}
+
 // ensureConverted — single-flight конвертация: параллельные запросы одного файла
 // (открытие + prefetch) ждут одну конвертацию, а не плодят процессы magick.
 func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {

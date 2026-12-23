@@ -175,7 +175,6 @@ main.dropzone.hover {
 #viewerNav { display: flex; gap: 16px; align-items: center; }
 .nav-btn { font-size: 1.5rem; padding: 4px 18px; }
 #counter { color: var(--muted); font-size: 0.9rem; min-width: 220px; text-align: center; }
-.error { color: var(--error); }
 
 footer {
   padding: 8px 18px;
@@ -230,4 +229,77 @@ dialog pre {
 }
 @keyframes pulse { 50% { opacity: 0.3; } }
 
-.status { color: var(--accent); font-size: 0.9rem; }
+/* --- тосты: glass+glow пилюля, вне потока (никакого сдвига layout) --- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 64px;
+  transform: translate(-50%, 10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 60;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
+}
+.toast.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+.toast-pill {
+  pointer-events: auto;
+  max-width: min(72vw, 640px);
+  padding: 10px 24px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  text-align: center;
+  color: var(--fg);
+  background: var(--bg-glass);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toast.ok .toast-pill {
+  border-color: var(--accent);
+  box-shadow: var(--shadow), 0 0 24px var(--glow);
+}
+.toast.error .toast-pill {
+  border-color: var(--error);
+  color: var(--error);
+  box-shadow: var(--shadow), 0 0 24px color-mix(in srgb, var(--error) 40%, transparent);
+}
+.toast-close {
+  pointer-events: auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+  background: var(--bg-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.toast-close:hover {
+  color: var(--fg);
+  border-color: var(--accent);
+  box-shadow: 0 0 12px var(--glow);
+}
+
+/* скроллбары в палитре проекта */
+dialog pre::-webkit-scrollbar { width: 8px; height: 8px; }
+dialog pre::-webkit-scrollbar-track { background: transparent; }
+dialog pre::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+dialog pre::-webkit-scrollbar-thumb:hover { background: var(--accent); }

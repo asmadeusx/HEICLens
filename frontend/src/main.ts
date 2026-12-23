@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir } from '../wailsjs/go/main/App';
 import type { main } from '../wailsjs/go/models';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 
@@ -13,6 +13,24 @@ function $<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
+// --- тосты (glass+glow пилюля + круглый крестик, вне потока) ---
+let toastTimer: number | undefined;
+function showToast(msg: string, kind: 'error' | 'ok', ttl = kind === 'error' ? 6000 : 2500) {
+  const el = $('toast');
+  $('toastMsg').textContent = msg;
+  el.classList.toggle('error', kind === 'error');
+  el.classList.toggle('ok', kind === 'ok');
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(hideToast, ttl);
+}
+function hideToast() {
+  if (toastTimer) { clearTimeout(toastTimer); toastTimer = undefined; }
+  $('toast').classList.remove('show');
+}
+$('toastClose').addEventListener('click', hideToast);
+function showError(msg: string) { showToast(msg, 'error'); }
+
 // --- тема ---
 function syncTheme() {
   $('themeToggle').textContent = getTheme() === 'dark' ? '☀' : '🌙';
@@ -22,10 +40,14 @@ syncTheme();
 $('themeToggle').addEventListener('click', () => { toggleTheme(); syncTheme(); });
 
 // --- язык (флаги) ---
+function syncA11y() {
+  $('toastClose').setAttribute('aria-label', t('toast.close'));
+}
 function syncLangFlags() {
   document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.lang === getLang());
   });
+  syncA11y();
 }
 document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -37,13 +59,32 @@ document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
 });
 syncLangFlags();
 
-// --- просмотр ---
-let current: main.OpenResult | null = null;
+// --- синхронная навигация: позиция и список папки живут здесь ---
+let items: string[] = [];
+let itemsDir = '';
+let pos = -1;
 let currentPath: string | null = null;
+let openSeq = 0; // latest-wins только для РЕНДЕРА, не для позиции
 const dropzone = $('dropzone');
 const viewer = $<HTMLImageElement>('viewer');
 const nav = $('viewerNav');
-const errEl = $('error');
+
+function dirOf(p: string): string {
+  const i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/'));
+  return i >= 0 ? p.slice(0, i) : '';
+}
+function baseOf(p: string): string {
+  return p.slice(dirOf(p).length + 1);
+}
+function samePath(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase(); // Windows: регистр не важен
+}
+async function loadItems(path: string): Promise<void> {
+  const dir = dirOf(path);
+  if (dir === itemsDir && items.length) return;
+  items = await ListDir(path);
+  itemsDir = dir;
+}
 
 // Фронтенд-кэш изображений (LRU на 8): стрелки попадают в память, мост не трогается.
 const imgCache = new Map<string, string>();
@@ -67,6 +108,9 @@ function getImage(path: string): Promise<string> {
   }
   return p;
 }
+function warm(path: string | undefined) {
+  if (path) void getImage(path).catch(() => {});
+}
 
 ['dragenter', 'dragover'].forEach(ev =>
   dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('hover'); }));
@@ -89,19 +133,11 @@ $('openBtn').addEventListener('click', async () => {
 });
 
 // --- сохранить как JPG ---
-let statusTimer: number | undefined;
-function showStatus(msg: string) {
-  const el = $('status');
-  el.textContent = msg;
-  el.classList.remove('hidden');
-  if (statusTimer) clearTimeout(statusTimer);
-  statusTimer = window.setTimeout(() => el.classList.add('hidden'), 2500);
-}
 $('saveBtn').addEventListener('click', async () => {
   if (!currentPath) return;
   try {
     const dest = await SaveJPG(currentPath);
-    if (dest) showStatus(t('save.done') + dest);
+    if (dest) showToast(t('save.done') + dest, 'ok');
   } catch (e) {
     showError(localizeError(e));
   }
@@ -117,41 +153,74 @@ function hideSpinner() {
   $('spinner').classList.add('hidden');
 }
 
+function updateCounter() {
+  if (pos < 0 || !items.length) return;
+  $('counter').textContent = `${pos + 1} / ${items.length} · ${baseOf(items[pos])}`;
+}
+
+// Шаг навигации: позиция двигается СРАЗУ, картинка догоняет async.
+function step(delta: number) {
+  if (!items.length || pos < 0) return;
+  pos = (pos + delta + items.length) % items.length;
+  updateCounter();
+  void open(items[pos]);
+}
+
 async function open(path: string) {
-  hideError();
+  const seq = ++openSeq;
   if (!imgCache.has(path)) showSpinnerDelayed();
   try {
-    current = await OpenHEIC(path); // только метаданные, лёгкий JSON
+    await loadItems(path);
+    const meta: main.OpenResult = await OpenHEIC(path); // метаданные + prefetch + last.path
+    const url = await getImage(path);
+    if (seq !== openSeq) return; // устаревший рендер — молча выходим
     currentPath = path;
-    viewer.src = await getImage(path);
+    pos = items.findIndex(p => samePath(p, path));
+    viewer.src = url;
     viewer.classList.remove('hidden');
     nav.classList.remove('hidden');
     dropzone.querySelector('.hint')?.classList.add('hidden');
     updateCounter();
-    // греем соседей в память заранее
-    if (current.prev) void getImage(current.prev).catch(() => {});
-    if (current.next) void getImage(current.next).catch(() => {});
+    const n = items.length;
+    if (n > 1 && pos >= 0) {
+      warm(items[(pos + 1) % n]);
+      warm(items[(pos - 1 + n) % n]);
+      warm(items[(pos + 2) % n]); // запас на удержание стрелки
+    }
+    void meta;
   } catch (e) {
+    if (seq !== openSeq) return;
     showError(localizeError(e));
   } finally {
-    hideSpinner();
+    if (seq === openSeq) hideSpinner();
   }
 }
 
-function updateCounter() {
-  if (!current) return;
-  $('counter').textContent = `${current.index + 1} / ${current.total} · ${current.name}`;
-}
-
-$('prevBtn').addEventListener('click', () => { if (current?.prev) void open(current.prev); });
-$('nextBtn').addEventListener('click', () => { if (current?.next) void open(current.next); });
+$('prevBtn').addEventListener('click', () => step(-1));
+$('nextBtn').addEventListener('click', () => step(1));
 document.addEventListener('keydown', e => {
-  if (e.key === 'ArrowLeft' && current?.prev) void open(current.prev);
-  if (e.key === 'ArrowRight' && current?.next) void open(current.next);
+  const tag = (e.target as HTMLElement)?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  switch (e.key) {
+    case 'ArrowRight':
+    case ' ':
+      e.preventDefault(); step(1); break;
+    case 'ArrowLeft':
+    case 'Backspace':
+      e.preventDefault(); step(-1); break;
+    case 'Home':
+      e.preventDefault();
+      if (items.length) { pos = 0; updateCounter(); void open(items[0]); }
+      break;
+    case 'End':
+      e.preventDefault();
+      if (items.length) { pos = items.length - 1; updateCounter(); void open(items[pos]); }
+      break;
+    case 'Escape':
+      hideToast();
+      break;
+  }
 });
-
-function showError(msg: string) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
-function hideError() { errEl.classList.add('hidden'); }
 
 // --- версия, обновления, about ---
 void (async () => {

@@ -8,6 +8,8 @@ export function GetImage(arg1:string):Promise<string>;
 
 export function GetVersion():Promise<main.VersionInfo>;
 
+export function ListDir(arg1:string):Promise<Array<string>>;
+
 export function OpenFileDialog():Promise<string>;
 
 export function OpenHEIC(arg1:string):Promise<main.OpenResult>;
