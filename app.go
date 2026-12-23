@@ -131,6 +131,61 @@ func (a *App) OpenFileDialog() (string, error) {
 	return runtime.OpenFileDialog(a.ctx, opts)
 }
 
+// SaveJPG сохраняет сконвертированное изображение через системный диалог.
+// Возвращает путь сохранения; пустая строка = пользователь отменил диалог.
+func (a *App) SaveJPG(path string) (string, error) {
+	if a.startErr != nil {
+		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
+	}
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return "", &appError{Code: "fileNotFound", Detail: path}
+	}
+
+	out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size())
+	if err != nil {
+		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
+	}
+	if !hit {
+		mp, err := magick.Find()
+		if err != nil {
+			return "", err
+		}
+		out = filepath.Join(a.store.Dir(), cacheName(path, fi)+".jpg")
+		if err := magick.Convert(mp, path, out); err != nil {
+			return "", err
+		}
+		if err := a.store.Put(path, out, fi.ModTime(), fi.Size()); err != nil {
+			return "", &appError{Code: "cacheFailed", Detail: err.Error()}
+		}
+	}
+
+	defDir := ""
+	if last, ok, _ := a.store.GetSetting("last.path"); ok {
+		defDir = filepath.Dir(last)
+	}
+	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:            "Save as JPG",
+		DefaultDirectory: defDir,
+		DefaultFilename:  strings.TrimSuffix(fi.Name(), filepath.Ext(fi.Name())) + ".jpg",
+		Filters:          []runtime.FileFilter{{DisplayName: "JPEG", Pattern: "*.jpg"}},
+	})
+	if err != nil {
+		return "", &appError{Code: "saveFailed", Detail: err.Error()}
+	}
+	if dest == "" {
+		return "", nil // отмена — не ошибка
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		return "", &appError{Code: "saveFailed", Detail: err.Error()}
+	}
+	if err := os.WriteFile(dest, data, 0o644); err != nil {
+		return "", &appError{Code: "saveFailed", Detail: err.Error()}
+	}
+	return dest, nil
+}
+
 type UpdateInfo struct {
 	HasUpdate   bool   `json:"hasUpdate"`
 	Latest      string `json:"latest"`

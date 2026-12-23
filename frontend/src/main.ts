@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG } from '../wailsjs/go/main/App';
 import type { main } from '../wailsjs/go/models';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 
@@ -39,6 +39,7 @@ syncLangFlags();
 
 // --- просмотр ---
 let current: main.OpenResult | null = null;
+let currentPath: string | null = null;
 const dropzone = $('dropzone');
 const viewer = $<HTMLImageElement>('viewer');
 const nav = $('viewerNav');
@@ -65,6 +66,25 @@ $('openBtn').addEventListener('click', async () => {
   if (path) void open(path);
 });
 
+// --- сохранить как JPG ---
+let statusTimer: number | undefined;
+function showStatus(msg: string) {
+  const el = $('status');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  if (statusTimer) clearTimeout(statusTimer);
+  statusTimer = window.setTimeout(() => el.classList.add('hidden'), 2500);
+}
+$('saveBtn').addEventListener('click', async () => {
+  if (!currentPath) return;
+  try {
+    const dest = await SaveJPG(currentPath);
+    if (dest) showStatus(t('save.done') + dest);
+  } catch (e) {
+    showError(localizeError(e));
+  }
+});
+
 let spinnerTimer: number | undefined;
 function showSpinnerDelayed() {
   spinnerTimer = window.setTimeout(() => $('spinner').classList.remove('hidden'), 150);
@@ -79,6 +99,7 @@ async function open(path: string) {
   showSpinnerDelayed();
   try {
     current = await OpenHEIC(path);
+    currentPath = path;
     viewer.src = current.imageUrl;
     viewer.classList.remove('hidden');
     nav.classList.remove('hidden');

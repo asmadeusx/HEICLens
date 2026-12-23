@@ -17,3 +17,7 @@ export function OpenFileDialog() {
 export function OpenHEIC(arg1) {
   return window['go']['main']['App']['OpenHEIC'](arg1);
 }
+
+export function SaveJPG(arg1) {
+  return window['go']['main']['App']['SaveJPG'](arg1);
+}

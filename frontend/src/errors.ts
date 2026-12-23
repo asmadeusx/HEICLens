@@ -9,6 +9,7 @@ export function localizeError(raw: unknown): string {
     'error.convertFailed',
     'error.fileNotFound',
     'error.cacheFailed',
+    'error.saveFailed',
   ] as const;
   const key = known.find(k => k === ('error.' + code));
   return key ? t(key) : msg;

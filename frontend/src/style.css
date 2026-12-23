@@ -229,3 +229,5 @@ dialog pre {
   animation: pulse 1.5s infinite;
 }
 @keyframes pulse { 50% { opacity: 0.3; } }
+
+.status { color: var(--accent); font-size: 0.9rem; }
