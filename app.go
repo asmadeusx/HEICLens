@@ -56,9 +56,47 @@ func exeDir() string {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	if a.store != nil {
-		_, _ = a.store.Purge(7 * 24 * time.Hour)
+	if a.store == nil {
+		return
 	}
+	_, _ = a.store.Purge(7 * 24 * time.Hour)
+	a.restoreWindowState()
+}
+
+func (a *App) restoreWindowState() {
+	getInt := func(key string) (int, bool) {
+		v, ok, err := a.store.GetSetting(key)
+		if err != nil || !ok {
+			return 0, false
+		}
+		n, err := strconv.Atoi(v)
+		return n, err == nil
+	}
+	if w, okW := getInt("win.w"); okW {
+		if h, okH := getInt("win.h"); okH && w >= 800 && h >= 600 {
+			runtime.WindowSetSize(a.ctx, w, h)
+		}
+	}
+	x, okX := getInt("win.x")
+	y, okY := getInt("win.y")
+	// sanity: не уводим окно за пределы разумных координат (смена мониторов)
+	if okX && okY && x > -16384 && y > -16384 && x < 16384 && y < 16384 {
+		runtime.WindowSetPosition(a.ctx, x, y)
+	}
+}
+
+// beforeClose сохраняет геометрию окна перед выходом (закрытие крестиком).
+func (a *App) beforeClose(ctx context.Context) bool {
+	if a.store != nil {
+		if w, h := runtime.WindowGetSize(ctx); w > 0 && h > 0 {
+			_ = a.store.SetSetting("win.w", strconv.Itoa(w))
+			_ = a.store.SetSetting("win.h", strconv.Itoa(h))
+		}
+		x, y := runtime.WindowGetPosition(ctx)
+		_ = a.store.SetSetting("win.x", strconv.Itoa(x))
+		_ = a.store.SetSetting("win.y", strconv.Itoa(y))
+	}
+	return false // закрытию не препятствуем
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -79,12 +117,18 @@ func (a *App) GetVersion() VersionInfo {
 
 // OpenFileDialog открывает системный диалог выбора файла (HEIC/HEIF/AVIF).
 func (a *App) OpenFileDialog() (string, error) {
-	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+	opts := runtime.OpenDialogOptions{
 		Title: "Open HEIC/HEIF/AVIF",
 		Filters: []runtime.FileFilter{
 			{DisplayName: "HEIC/HEIF/AVIF", Pattern: "*.heic;*.heif;*.avif"},
 		},
-	})
+	}
+	if a.store != nil {
+		if last, ok, _ := a.store.GetSetting("last.path"); ok {
+			opts.DefaultDirectory = filepath.Dir(last)
+		}
+	}
+	return runtime.OpenFileDialog(a.ctx, opts)
 }
 
 type UpdateInfo struct {
@@ -212,6 +256,7 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 	if items, err := gallery.List(filepath.Dir(path)); err == nil {
 		res.Prev, res.Next, res.Index, res.Total = gallery.Nav(items, path)
 	}
+	_ = a.store.SetSetting("last.path", path)
 	return res, nil
 }
 

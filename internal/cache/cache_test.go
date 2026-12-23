@@ -95,3 +95,25 @@ func TestPurge(t *testing.T) {
 		t.Fatal("файл конвертации должен быть удалён")
 	}
 }
+
+func TestSettingsRoundtrip(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	if _, ok, _ := s.GetSetting("win.w"); ok {
+		t.Fatal("настроек ещё не должно быть")
+	}
+	if err := s.SetSetting("win.w", "1200"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSetting("win.w", "1280"); err != nil { // upsert, не дубль
+		t.Fatal(err)
+	}
+	v, ok, err := s.GetSetting("win.w")
+	if err != nil || !ok || v != "1280" {
+		t.Fatalf("ожидали 1280: v=%q ok=%v err=%v", v, ok, err)
+	}
+}

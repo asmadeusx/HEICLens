@@ -10,8 +10,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const schema = `
-CREATE TABLE IF NOT EXISTS cache (
+var schema = []string{
+	`CREATE TABLE IF NOT EXISTS cache (
 	id           INTEGER PRIMARY KEY AUTOINCREMENT,
 	src_path     TEXT    NOT NULL,
 	src_mtime    INTEGER NOT NULL,
@@ -20,7 +20,12 @@ CREATE TABLE IF NOT EXISTS cache (
 	created_at   INTEGER NOT NULL,
 	last_used_at INTEGER NOT NULL,
 	UNIQUE (src_path, src_mtime, src_size)
-);`
+);`,
+	`CREATE TABLE IF NOT EXISTS settings (
+	key   TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);`,
+}
 
 type Store struct {
 	db  *sql.DB
@@ -37,9 +42,11 @@ func Open(baseDir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(schema); err != nil {
-		db.Close()
-		return nil, err
+	for _, stmt := range schema {
+		if _, err := db.Exec(stmt); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	return &Store{db: db, dir: dir}, nil
 }
@@ -119,4 +126,27 @@ func (s *Store) Close() error { return s.db.Close() }
 func fileExists(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && !fi.IsDir()
+}
+
+// SetSetting сохраняет настройку (upsert).
+func (s *Store) SetSetting(key, value string) error {
+	_, err := s.db.Exec(
+		`INSERT INTO settings (key, value) VALUES (?, ?)
+		 ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+		key, value,
+	)
+	return err
+}
+
+// GetSetting возвращает настройку; ok=false, если ключа нет.
+func (s *Store) GetSetting(key string) (string, bool, error) {
+	var v string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return v, true, nil
 }
