@@ -14,6 +14,7 @@ var supported = map[string]struct{}{
 	".heic": {},
 	".heif": {},
 	".avif": {},
+	".webp": {},
 }
 
 type Item struct {
