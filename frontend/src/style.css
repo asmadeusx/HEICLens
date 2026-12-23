@@ -373,3 +373,25 @@ dialog pre::-webkit-scrollbar { width: 8px; height: 8px; }
 dialog pre::-webkit-scrollbar-track { background: transparent; }
 dialog pre::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 dialog pre::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+/* диалог настроек */
+dialog#settingsDlg { max-width: 420px; }
+dialog#settingsDlg form { display: flex; flex-direction: column; gap: 14px; }
+dialog#settingsDlg label { display: flex; flex-direction: column; gap: 4px; }
+dialog#settingsDlg label.checkbox { flex-direction: row; align-items: center; gap: 8px; }
+dialog#settingsDlg input[type="range"] { width: 100%; }
+dialog#settingsDlg input[type="number"],
+dialog#settingsDlg select {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--fg);
+  font-size: 0.9rem;
+}
+dialog#settingsDlg .dlg-actions {
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}

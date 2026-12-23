@@ -33,6 +33,7 @@
       <button id="updateBtn" class="hidden">
         <span class="dot"></span><span data-i18n="update.available">Обновление</span>
       </button>
+      <button id="settingsBtn" data-i18n="settings.btn">⚙</button>
       <button id="aboutBtn" data-i18n="about.title">О программе</button>
     </div>
   </header>
@@ -58,10 +59,6 @@
       <button id="nextBtn" class="nav-btn">›</button>
       <button id="saveBtn" data-i18n="save.btn">Сохранить как JPG…</button>
     </div>
-    <div id="toast" class="toast" role="status" aria-live="polite">
-      <div class="toast-pill"><span id="toastMsg"></span></div>
-      <button id="toastClose" class="toast-close" aria-label="Закрыть уведомление">✕</button>
-    </div>
   </main>
 
   <footer>
@@ -69,6 +66,11 @@
     <span>·</span>
     <a href="https://github.com/asmadeusx/HEICLens" target="_blank" rel="noopener">GitHub</a>
   </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <div class="toast-pill"><span id="toastMsg"></span></div>
+    <button id="toastClose" class="toast-close" aria-label="Закрыть уведомление">✕</button>
+  </div>
 
   <dialog id="updateDlg">
     <h3><span data-i18n="update.available"></span>: <span id="dlgLatest"></span></h3>
@@ -86,6 +88,37 @@
     <p><small data-i18n="about.iconCredit"></small></p>
     <p><small>Commit: <code id="aboutCommit"></code></small></p>
     <button id="aboutClose">✕</button>
+  </dialog>
+
+  <dialog id="settingsDlg">
+    <h3 data-i18n="settings.title">Настройки</h3>
+    <form id="settingsForm">
+      <label>
+        <span data-i18n="settings.theme">Тема:</span>
+        <select name="theme">
+          <option value="system" data-i18n="settings.theme.system">Как в системе</option>
+          <option value="dark" data-i18n="settings.theme.dark">Тёмная</option>
+          <option value="light" data-i18n="settings.theme.light">Светлая</option>
+        </select>
+      </label>
+      <label>
+        <span data-i18n="settings.quality">Качество JPEG:</span>
+        <input type="range" name="quality" min="50" max="100" step="1" />
+        <span id="qualityValue">92</span>
+      </label>
+      <label>
+        <span data-i18n="settings.cacheMax">Лимит кэша (МБ, 0 = без лимита):</span>
+        <input type="number" name="cacheMax" min="0" step="50" />
+      </label>
+      <label class="checkbox">
+        <input type="checkbox" name="purgeOnExit" />
+        <span data-i18n="settings.purgeOnExit">Очищать кэш при выходе</span>
+      </label>
+      <div class="dlg-actions">
+        <button type="submit" class="btn" data-i18n="settings.save">Сохранить</button>
+        <button type="button" id="settingsClose">✕</button>
+      </div>
+    </form>
   </dialog>
 
   <script type="module" src="/src/main.ts"></script>

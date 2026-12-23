@@ -1,21 +1,40 @@
-export type Theme = 'dark' | 'light';
+export type Theme = 'dark' | 'light' | 'system';
 const STORAGE = 'heiclens.theme';
+
+const mq = window.matchMedia('(prefers-color-scheme: dark)');
+
+function resolveSystem(): 'dark' | 'light' {
+  return mq.matches ? 'dark' : 'light';
+}
 
 export function getTheme(): Theme {
   const v = localStorage.getItem(STORAGE);
-  return v === 'light' ? 'light' : 'dark'; // дефолт тёмная
+  if (v === 'light' || v === 'dark' || v === 'system') return v;
+  return 'system'; // дефолт: как в системе
 }
 
 export function setTheme(t: Theme): void {
   localStorage.setItem(STORAGE, t);
-  document.documentElement.dataset.theme = t;
-  document.body.dataset.theme = t;
+  applyTheme();
 }
 
+function applyTheme(): void {
+  const stored = getTheme();
+  const resolved = stored === 'system' ? resolveSystem() : stored;
+  document.documentElement.dataset.theme = resolved;
+  document.body.dataset.theme = resolved;
+}
+
+// Реактивность на смену системной темы (если выбран "system").
+mq.addEventListener('change', () => {
+  if (getTheme() === 'system') applyTheme();
+});
+
+applyTheme();
+
 export function toggleTheme(): Theme {
-  const next = getTheme() === 'dark' ? 'light' : 'dark';
+  const current = getTheme();
+  const next = current === 'dark' ? 'light' : 'dark'; // system → dark, dark → light, light → dark
   setTheme(next);
   return next;
 }
-
-setTheme(getTheme());

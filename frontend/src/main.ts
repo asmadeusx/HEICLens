@@ -4,6 +4,7 @@ import { checkForUpdates } from './update';
 import { localizeError } from './errors';
 import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir } from '../wailsjs/go/main/App';
 import { OnFileDrop, WindowFullscreen, WindowUnfullscreen } from '../wailsjs/runtime/runtime';
+import { openSettings } from './settings';
 
 applyI18n();
 document.title = t('app.title');
@@ -12,7 +13,7 @@ function $<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
-// --- тосты (glass+glow пилюля + круглый крестик, вне потока) ---
+// --- тосты ---
 let toastTimer: number | undefined;
 function showToast(msg: string, kind: 'error' | 'ok', ttl = kind === 'error' ? 6000 : 2500) {
   const el = $('toast');
@@ -60,12 +61,12 @@ document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
 });
 syncLangFlags();
 
-// --- синхронная навигация: позиция и список папки живут здесь ---
+// --- синхронная навигация ---
 let items: string[] = [];
 let itemsDir = '';
 let pos = -1;
 let currentPath: string | null = null;
-let openSeq = 0; // latest-wins только для async-рендера
+let openSeq = 0;
 const dropzone = $('dropzone');
 const viewer = $<HTMLImageElement>('viewer');
 const stage = $('stage');
@@ -79,7 +80,7 @@ function baseOf(p: string): string {
   return p.slice(dirOf(p).length + 1);
 }
 function samePath(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase(); // Windows: регистр не важен
+  return a.toLowerCase() === b.toLowerCase();
 }
 async function loadItems(path: string): Promise<void> {
   const dir = dirOf(path);
@@ -88,7 +89,7 @@ async function loadItems(path: string): Promise<void> {
   itemsDir = dir;
 }
 
-// Фронтенд-кэш изображений (LRU на 8): кадры из памяти рендерятся в тот же тик.
+// --- кэш изображений ---
 const imgCache = new Map<string, string>();
 const imgPending = new Map<string, Promise<string>>();
 function getImage(path: string): Promise<string> {
@@ -114,20 +115,19 @@ function warm(path: string | undefined) {
   if (path) void getImage(path).catch(() => {});
 }
 
-// Метаданные (last.path + prefetch) — не на пути рендера, а debounce после остановки.
+// --- метаданные (debounce) ---
 let metaTimer: number | undefined;
 function scheduleMeta(path: string) {
   if (metaTimer) clearTimeout(metaTimer);
   metaTimer = window.setTimeout(() => { void OpenHEIC(path).catch(() => {}); }, 150);
 }
 
+// --- drag&drop ---
 ['dragenter', 'dragover'].forEach(ev =>
   dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('hover'); }));
 ['dragleave', 'drop'].forEach(ev =>
   dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('hover'); }));
 
-// Нативный drag&drop (EnableFileDrop в main.go). В prod мост рантайма может быть
-// готов позже выполнения скрипта — регистрируем на load, иначе callback теряется.
 function registerDrop() {
   OnFileDrop((_x, _y, paths) => {
     if (paths && paths.length > 0) void open(paths[0]);
@@ -152,7 +152,7 @@ $('saveBtn').addEventListener('click', async () => {
   }
 });
 
-// --- спиннер (только если кадра нет в памяти) ---
+// --- спиннер ---
 let spinnerTimer: number | undefined;
 function showSpinnerDelayed() {
   spinnerTimer = window.setTimeout(() => $('spinner').classList.remove('hidden'), 150);
@@ -167,7 +167,6 @@ function updateCounter() {
   $('counter').textContent = `${pos + 1} / ${items.length} · ${baseOf(items[pos])}`;
 }
 
-// Применение кадра: синхронно, без моста.
 function applyNow(path: string, url: string) {
   currentPath = path;
   viewer.src = url;
@@ -180,11 +179,123 @@ function applyNow(path: string, url: string) {
   if (n > 1 && pos >= 0) {
     warm(items[(pos + 1) % n]);
     warm(items[(pos - 1 + n) % n]);
-    warm(items[(pos + 2) % n]); // запас на удержание
+    warm(items[(pos + 2) % n]);
   }
 }
 
-// --- zoom / pan / fit: только transform, без layout-масштабирования ---
+function show(path: string) {
+  const hit = imgCache.get(path);
+  if (hit) {
+    applyNow(path, hit);
+    scheduleMeta(path);
+    return;
+  }
+  const seq = ++openSeq;
+  showSpinnerDelayed();
+  getImage(path)
+    .then(url => {
+      if (seq !== openSeq) return;
+      applyNow(path, url);
+      scheduleMeta(path);
+    })
+    .catch(e => {
+      if (seq !== openSeq) return;
+      showError(localizeError(e));
+    })
+    .finally(() => {
+      if (seq === openSeq) hideSpinner();
+    });
+}
+
+function step(delta: number) {
+  if (!items.length || pos < 0) return;
+  pos = (pos + delta + items.length) % items.length;
+  updateCounter();
+  show(items[pos]);
+}
+
+async function open(path: string) {
+  await loadItems(path);
+  pos = items.findIndex(p => samePath(p, path));
+  if (pos < 0) pos = 0;
+  updateCounter();
+  show(path);
+}
+
+// --- удержание ---
+const STEP_MIN_MS = 90;
+let lastStepAt = 0;
+function throttledStep(delta: number) {
+  const now = performance.now();
+  if (now - lastStepAt < STEP_MIN_MS) return;
+  lastStepAt = now;
+  step(delta);
+}
+function bindHold(btn: HTMLElement, delta: number) {
+  let delay: number | undefined;
+  let repeat: number | undefined;
+  const stop = () => {
+    if (delay) clearTimeout(delay);
+    if (repeat) clearInterval(repeat);
+    delay = repeat = undefined;
+  };
+  btn.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    lastStepAt = performance.now();
+    step(delta);
+    stop();
+    delay = window.setTimeout(() => {
+      repeat = window.setInterval(() => step(delta), 110);
+    }, 350);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+  btn.addEventListener('click', e => {
+    if (e.detail === 0) step(delta);
+  });
+}
+bindHold($('prevBtn'), -1);
+bindHold($('nextBtn'), 1);
+
+document.addEventListener('keydown', e => {
+  const tag = (e.target as HTMLElement)?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
+  switch (e.key) {
+    case 'ArrowRight':
+    case ' ':
+      e.preventDefault();
+      if (e.repeat) throttledStep(1);
+      else { lastStepAt = performance.now(); step(1); }
+      break;
+    case 'ArrowLeft':
+    case 'Backspace':
+      e.preventDefault();
+      if (e.repeat) throttledStep(-1);
+      else { lastStepAt = performance.now(); step(-1); }
+      break;
+    case 'Home':
+      e.preventDefault();
+      if (items.length) { pos = 0; updateCounter(); show(items[0]); }
+      break;
+    case 'End':
+      e.preventDefault();
+      if (items.length) { pos = items.length - 1; updateCounter(); show(items[pos]); }
+      break;
+    case '1':
+      e.preventDefault();
+      zoomAtCenter(1);
+      break;
+    case '0':
+      e.preventDefault();
+      resetFit();
+      break;
+    case 'Escape':
+      hideToast();
+      break;
+  }
+});
+
+// --- zoom/pan/fit ---
 let imgW = 0, imgH = 0;
 let scale = 1, fitScale = 1, panX = 0, panY = 0;
 let mode: 'fit' | 'custom' = 'fit';
@@ -250,7 +361,7 @@ viewer.addEventListener('load', () => {
   computeFit();
 });
 stage.addEventListener('wheel', e => {
-  if (!imgW || inControls(e)) return;
+  if (!imgW) return;
   e.preventDefault();
   const r = stage.getBoundingClientRect();
   zoomAt(e.clientX - r.left, e.clientY - r.top, scale * Math.exp(-e.deltaY * 0.0015));
@@ -267,7 +378,7 @@ function endPan() {
 stage.addEventListener('pointerdown', e => {
   if (inControls(e) || e.button !== 0) return;
   if (mode !== 'custom' || scale <= fitScale + 1e-6) return;
-  e.preventDefault(); // иначе WebView2 уводит движение в native drag/выделение
+  e.preventDefault();
   dragging = true;
   lx = e.clientX;
   ly = e.clientY;
@@ -292,119 +403,6 @@ stage.addEventListener('dblclick', e => {
 $('zoomFitBtn').addEventListener('click', resetFit);
 $('zoomActualBtn').addEventListener('click', () => zoomAtCenter(1));
 
-function show(path: string) {
-  const hit = imgCache.get(path);
-  if (hit) {
-    applyNow(path, hit); // кадр и счётчик в один тик
-    scheduleMeta(path);
-    return;
-  }
-  const seq = ++openSeq;
-  showSpinnerDelayed();
-  getImage(path)
-    .then(url => {
-      if (seq !== openSeq) return;
-      applyNow(path, url);
-      scheduleMeta(path);
-    })
-    .catch(e => {
-      if (seq !== openSeq) return;
-      showError(localizeError(e));
-    })
-    .finally(() => {
-      if (seq === openSeq) hideSpinner();
-    });
-}
-
-// Шаг: позиция и счётчик сразу, кадр — из памяти сразу либо async.
-function step(delta: number) {
-  if (!items.length || pos < 0) return;
-  pos = (pos + delta + items.length) % items.length;
-  updateCounter();
-  show(items[pos]);
-}
-
-async function open(path: string) {
-  await loadItems(path);
-  pos = items.findIndex(p => samePath(p, path));
-  if (pos < 0) pos = 0;
-  updateCounter();
-  show(path);
-}
-
-// --- удержание: клавиатура (троттлинг auto-repeat) и мышь (свой repeat) ---
-const STEP_MIN_MS = 90;
-let lastStepAt = 0;
-function throttledStep(delta: number) {
-  const now = performance.now();
-  if (now - lastStepAt < STEP_MIN_MS) return;
-  lastStepAt = now;
-  step(delta);
-}
-function bindHold(btn: HTMLElement, delta: number) {
-  let delay: number | undefined;
-  let repeat: number | undefined;
-  const stop = () => {
-    if (delay) clearTimeout(delay);
-    if (repeat) clearInterval(repeat);
-    delay = repeat = undefined;
-  };
-  btn.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    lastStepAt = performance.now();
-    step(delta);
-    stop();
-    delay = window.setTimeout(() => {
-      repeat = window.setInterval(() => step(delta), 110);
-    }, 350);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
-  btn.addEventListener('click', e => {
-    if (e.detail === 0) step(delta); // активация с клавиатуры (Enter/Space на фокусе)
-  });
-}
-bindHold($('prevBtn'), -1);
-bindHold($('nextBtn'), 1);
-
-document.addEventListener('keydown', e => {
-  const tag = (e.target as HTMLElement)?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-  if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
-  switch (e.key) {
-    case 'ArrowRight':
-    case ' ':
-      e.preventDefault();
-      if (e.repeat) throttledStep(1);
-      else { lastStepAt = performance.now(); step(1); }
-      break;
-    case 'ArrowLeft':
-    case 'Backspace':
-      e.preventDefault();
-      if (e.repeat) throttledStep(-1);
-      else { lastStepAt = performance.now(); step(-1); }
-      break;
-    case 'Home':
-      e.preventDefault();
-      if (items.length) { pos = 0; updateCounter(); show(items[0]); }
-      break;
-    case 'End':
-      e.preventDefault();
-      if (items.length) { pos = items.length - 1; updateCounter(); show(items[pos]); }
-      break;
-    case '1':
-      e.preventDefault();
-      zoomAtCenter(1);
-      break;
-    case '0':
-      e.preventDefault();
-      resetFit();
-      break;
-    case 'Escape':
-      hideToast();
-      break;
-  }
-});
-
 // --- версия, обновления, about ---
 void (async () => {
   try {
@@ -420,7 +418,7 @@ void (async () => {
       $('updateBtn').addEventListener('click', () => {
         $('dlgLatest').textContent = upd.latest;
         $('dlgNotes').textContent = upd.notes || '—';
-        $<HTMLAnchorElement>('dlgDownload').href = upd.downloadUrl;
+        ($('dlgDownload') as HTMLAnchorElement).href = upd.downloadUrl;
         ($('updateDlg') as HTMLDialogElement).showModal();
       });
     }
@@ -430,5 +428,8 @@ void (async () => {
 })();
 
 $('dlgClose').addEventListener('click', () => ($('updateDlg') as HTMLDialogElement).close());
+$('settingsBtn').addEventListener('click', () => {
+  void openSettings((msg, kind) => showToast(msg, kind));
+});
 $('aboutBtn').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).showModal());
 $('aboutClose').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).close());
