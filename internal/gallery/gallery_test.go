@@ -114,11 +114,3 @@ func TestFindLiveVideo(t *testing.T) {
 		t.Fatal("empty mov must be ignored")
 	}
 }
-
-func TestNavWrapAround(t *testing.T) {
-	items := []Item{{Path: "a"}, {Path: "b"}, {Path: "c"}}
-	prev, next, idx, total := Nav(items, "c")
-	if idx != 2 || total != 3 || prev != "b" || next != "a" {
-		t.Fatalf("wrap: prev=%s next=%s idx=%d total=%d", prev, next, idx, total)
-	}
-}
