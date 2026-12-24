@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings } from '../wailsjs/go/main/App';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -24,6 +24,7 @@ let thumbItems: { path: string; el: HTMLImageElement }[] = [];
 const exifPanel = $('exifPanel');
 const exifList = $('exifList');
 const stripModeBtn = $('stripModeBtn');
+const slideshowBtn = $('slideshowBtn');
 
 // --- состояние навигации ---
 let items: string[] = [];
@@ -31,6 +32,10 @@ let itemsDir = '';
 let pos = -1;
 let currentPath: string | null = null;
 let openSeq = 0;
+// slideshow: объявлено ДО syncA11y, иначе TDZ при старте модуля
+let slideTimer: number | undefined;
+let slideOn = false;
+let slideSec = 3;
 
 // --- тосты ---
 let toastTimer: number | undefined;
@@ -65,6 +70,34 @@ const STRIP_ICONS: Record<StripMode, string> = { strip: '▤', grid: '▦', caro
 let stripMode = (localStorage.getItem('heiclens.stripMode') as StripMode) || 'strip';
 if (!STRIP_MODES.includes(stripMode)) stripMode = 'strip';
 
+// --- slideshow ---
+async function loadSlideSec() {
+  try {
+    const s = await Settings();
+    const v = parseInt(s['slideshow.sec'] || '3', 10);
+    slideSec = isNaN(v) || v < 1 ? 3 : v;
+  } catch { slideSec = 3; }
+}
+function syncSlideshowBtn() {
+  slideshowBtn.textContent = slideOn ? '⏸' : '▶';
+  slideshowBtn.title = t(slideOn ? 'slideshow.stop' : 'slideshow.start');
+  slideshowBtn.classList.toggle('active', slideOn);
+}
+function stopSlideshow() {
+  if (slideTimer) { clearInterval(slideTimer); slideTimer = undefined; }
+  slideOn = false;
+  syncSlideshowBtn();
+}
+function startSlideshow() {
+  stopSlideshow();
+  if (items.length < 2) return;
+  slideOn = true;
+  syncSlideshowBtn();
+  slideTimer = window.setInterval(() => step(1), slideSec * 1000);
+}
+slideshowBtn.addEventListener('click', () => { slideOn ? stopSlideshow() : startSlideshow(); });
+void loadSlideSec();
+
 function getStripModeTitle(): string {
   return {
     strip: t('filmstrip.mode.strip'),
@@ -96,14 +129,17 @@ function syncA11y() {
   filmstrip.setAttribute('aria-label', t('filmstrip.label'));
   $('exifBtn').title = t('exif.btn');
   $('exifClose').setAttribute('aria-label', t('exif.close'));
-const STRIP_MODE_TITLES: Record<StripMode, string> = {
+
+  const STRIP_MODE_TITLES: Record<StripMode, string> = {
   strip: t('filmstrip.mode.strip'),
   grid: t('filmstrip.mode.grid'),
   carousel: t('filmstrip.mode.carousel'),
-};
-// ...
-stripModeBtn.title = STRIP_MODE_TITLES[stripMode];
+  };
+
+  stripModeBtn.title = STRIP_MODE_TITLES[stripMode];
+  syncSlideshowBtn();
 }
+
 function syncLangFlags() {
   document.querySelectorAll<HTMLElement>('.flag-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.lang === getLang());
@@ -316,6 +352,7 @@ function step(delta: number) {
 }
 
 async function open(path: string) {
+  stopSlideshow();
   await loadItems(path);
   pos = items.findIndex(p => samePath(p, path));
   if (pos < 0) pos = 0;
@@ -357,6 +394,7 @@ function renderFilmstrip() {
     img.alt = baseOf(p);
     img.dataset.idx = String(i);
     img.addEventListener('click', () => {
+      stopSlideshow();
       pos = Number(img.dataset.idx);
       updateCounter();
       show(p);
@@ -503,6 +541,7 @@ function bindHold(btn: HTMLElement, delta: number) {
   };
   btn.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    stopSlideshow();
     lastStepAt = performance.now();
     step(delta);
     stop();
@@ -524,11 +563,16 @@ document.addEventListener('keydown', e => {
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
   if (e.code === 'KeyV') { e.preventDefault(); cycleStripMode(); return; }
+  if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) stopSlideshow();
   switch (e.key) {
     case 'ArrowRight':
-    case ' ':
       e.preventDefault();
       if (e.repeat) throttledStep(1);
+      else { lastStepAt = performance.now(); step(1); }
+      break;
+    case ' ':
+      e.preventDefault();
+      if (slideOn) stopSlideshow();
       else { lastStepAt = performance.now(); step(1); }
       break;
     case 'ArrowLeft':
@@ -696,6 +740,7 @@ void (async () => {
 $('dlgClose').addEventListener('click', () => ($('updateDlg') as HTMLDialogElement).close());
 $('settingsBtn').addEventListener('click', () => {
   void openSettings((msg, kind) => showToast(msg, kind))
+    .then(() => loadSlideSec())
     .catch(e => showError(localizeError(e)));
 });
 $('aboutBtn').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).showModal());

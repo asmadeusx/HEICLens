@@ -58,6 +58,7 @@
     <div id="filmstrip" class="filmstrip hidden" role="listbox" aria-label="Лента миниатюр"></div>
     <span id="thumbProgress" class="thumb-progress hidden"></span>
     <div id="viewerNav" class="hidden">
+      <button id="slideshowBtn" class="icon-btn" title="">▶</button>
       <button id="stripModeBtn" class="icon-btn" title="">▤</button>
       <button id="prevBtn" class="nav-btn">‹</button>
       <span id="counter"></span>
@@ -127,6 +128,10 @@
       <label class="checkbox">
         <input type="checkbox" name="purgeOnExit" />
         <span data-i18n="settings.purgeOnExit">Очищать кэш при выходе</span>
+      </label>
+      <label>
+        <span data-i18n="settings.slideshow">Интервал slideshow (сек):</span>
+        <input type="number" name="slideshowSec" min="1" max="60" step="1" />
       </label>
       <div class="dlg-actions">
         <button type="submit" class="btn" data-i18n="settings.save">Сохранить</button>

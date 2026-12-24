@@ -578,3 +578,9 @@ dialog#settingsDlg .dlg-actions {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
+
+.icon-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 12px var(--glow);
+}

@@ -102,6 +102,7 @@ func (a *App) ensureDefaults() {
 		"jpeg.quality":        "80",
 		"cache.max_mb":        "100",
 		"cache.purge_on_exit": "1",
+		"slideshow.sec":       "3",
 	}
 	for k, v := range defaults {
 		if _, ok, _ := a.store.GetSetting(k); !ok {

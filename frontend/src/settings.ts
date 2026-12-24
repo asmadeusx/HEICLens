@@ -16,6 +16,7 @@ export async function openSettings(showToast: (msg: string, kind: 'ok' | 'error'
   qualityValue.textContent = qualityInput.value;
   cacheMaxInput.value = s['cache.max_mb'] || '100';
   purgeOnExitInput.checked = (s['cache.purge_on_exit'] || '1') === '1';
+  (form.querySelector('input[name="slideshowSec"]') as HTMLInputElement).value = s['slideshow.sec'] || '3';
   themeSelect.value = getTheme();
 
   qualityInput.addEventListener('input', () => {
@@ -28,6 +29,7 @@ export async function openSettings(showToast: (msg: string, kind: 'ok' | 'error'
       await SetSettingValue('jpeg.quality', qualityInput.value);
       await SetSettingValue('cache.max_mb', cacheMaxInput.value);
       await SetSettingValue('cache.purge_on_exit', purgeOnExitInput.checked ? '1' : '0');
+      await SetSettingValue('slideshow.sec', (form.querySelector('input[name="slideshowSec"]') as HTMLInputElement).value || '3');
       setTheme(themeSelect.value as 'dark' | 'light' | 'system');
       showToast(t('settings.saved'), 'ok');
       dlg.close();
