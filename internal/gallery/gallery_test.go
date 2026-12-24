@@ -60,3 +60,65 @@ func TestNavMissing(t *testing.T) {
 		t.Fatalf("ожидали idx=-1, получили %d", idx)
 	}
 }
+
+func TestListEmptyDir(t *testing.T) {
+	items, err := List(t.TempDir())
+	if err != nil || len(items) != 0 {
+		t.Fatalf("empty dir: items=%d err=%v", len(items), err)
+	}
+}
+
+func TestListUnicodeSortAndFilter(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"Яблоко.heic", "apple.HEIC", "banane.webp", "ignore.txt", "Фото.AVIF"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := List(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 4 {
+		t.Fatalf("want 4 supported, got %d", len(items))
+	}
+	want := []string{"apple.HEIC", "banane.webp", "Фото.AVIF", "Яблоко.heic"}
+	for i, w := range want {
+		if items[i].Name != w {
+			t.Fatalf("sort[%d]=%s want %s", i, items[i].Name, w)
+		}
+	}
+}
+
+func TestFindLiveVideo(t *testing.T) {
+	dir := t.TempDir()
+	heic := filepath.Join(dir, "IMG_1.HEIC")
+	if err := os.WriteFile(heic, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := FindLiveVideo(heic); ok {
+		t.Fatal("no mov yet, must be false")
+	}
+	mov := filepath.Join(dir, "IMG_1.MOV")
+	if err := os.WriteFile(mov, []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := FindLiveVideo(heic)
+	if !ok || !samePath(got, mov) {
+		t.Fatalf("want mov, got %q ok=%v", got, ok)
+	}
+	if err := os.WriteFile(mov, []byte{}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := FindLiveVideo(heic); ok {
+		t.Fatal("empty mov must be ignored")
+	}
+}
+
+func TestNavWrapAround(t *testing.T) {
+	items := []Item{{Path: "a"}, {Path: "b"}, {Path: "c"}}
+	prev, next, idx, total := Nav(items, "c")
+	if idx != 2 || total != 3 || prev != "b" || next != "a" {
+		t.Fatalf("wrap: prev=%s next=%s idx=%d total=%d", prev, next, idx, total)
+	}
+}
