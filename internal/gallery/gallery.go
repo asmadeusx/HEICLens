@@ -78,3 +78,15 @@ func samePath(a, b string) bool {
 	}
 	return strings.EqualFold(aa, bb) // Windows: пути case-insensitive
 }
+
+// FindLiveVideo ищет соседний MOV для Live Photo (IMG_1234.HEIC → IMG_1234.MOV).
+func FindLiveVideo(heicPath string) (string, bool) {
+	base := strings.TrimSuffix(heicPath, filepath.Ext(heicPath))
+	for _, ext := range []string{".mov", ".MOV", ".mp4", ".MP4"} {
+		candidate := base + ext
+		if fi, err := os.Stat(candidate); err == nil && !fi.IsDir() && fi.Size() > 0 {
+			return candidate, true
+		}
+	}
+	return "", false
+}

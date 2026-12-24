@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -441,6 +442,22 @@ func (a *App) GetFrameCount(path string) (int, error) {
 		return 0, err
 	}
 	return magick.FrameCount(mp, path)
+}
+
+// FindLiveVideo возвращает путь соседнего MOV для Live Photo; "" = не найдено.
+// Одна строка вместо (string,bool): Wails сводит множественные возвраты к union.
+func (a *App) FindLiveVideo(path string) (string, error) {
+	v, _ := gallery.FindLiveVideo(path)
+	return v, nil
+}
+
+// OpenWithSystem открывает файл стандартным приложением Windows (MOV → плеер).
+// rundll32 не всплывает консолью, в отличие от cmd /c start.
+func (a *App) OpenWithSystem(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		return &appError{Code: "fileNotFound", Detail: path}
+	}
+	return exec.Command("rundll32", "url.dll,FileProtocolHandler", path).Run()
 }
 
 // ListDir возвращает отсортированные пути поддерживаемых файлов папки,

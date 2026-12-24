@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif, GetFrameCount } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem } from '../wailsjs/go/main/App';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -254,6 +254,22 @@ function applyNow(path: string, url: string) {
     warm(items[(pos + 2) % n]);
   }
   if (exifPanel.classList.contains('open')) void refreshExif().catch(() => {});
+  void checkLivePhoto(path);
+}
+
+let liveVideoPath: string | null = null;
+async function checkLivePhoto(path: string) {
+  const badge = $('liveBadge');
+  liveVideoPath = null;
+  badge.classList.add('hidden');
+  try {
+    const video = await FindLiveVideo(path);
+    if (video) {
+      liveVideoPath = video;
+      badge.classList.remove('hidden');
+      badge.title = t('live.hint');
+    }
+  } catch { /* не критично */ }
 }
 
 function show(path: string) {
@@ -428,6 +444,8 @@ async function refreshExif() {
     const frames = await GetFrameCount(currentPath);
     if (frames > 1) m['Frames'] = String(frames);
   } catch { /* не критично */ }
+  // Live Photo бейдж
+  if (liveVideoPath) m['LivePhoto'] = baseOf(liveVideoPath);
   const order = [
     'Geometry', 'Frames', 'Make', 'Model', 'Software', 'DateTimeOriginal', 'OffsetTimeOriginal',
     'Orientation', 'XResolution', 'LensModel', 'FNumber', 'ExposureTime',
@@ -455,6 +473,16 @@ $('exifBtn').addEventListener('click', () => {
   }
 });
 $('exifClose').addEventListener('click', () => exifPanel.classList.remove('open'));
+
+$('liveBadge').addEventListener('click', async () => {
+  if (!liveVideoPath) return;
+  try {
+    await OpenWithSystem(liveVideoPath);
+    showToast(t('live.opened') + baseOf(liveVideoPath), 'ok');
+  } catch (e) {
+    showError(localizeError(e));
+  }
+});
 
 // --- удержание стрелок ---
 const STEP_MIN_MS = 90;

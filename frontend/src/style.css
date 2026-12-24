@@ -549,3 +549,32 @@ dialog#settingsDlg .dlg-actions {
   transform: scale(0.82);
   opacity: 0.55;
 }
+
+.live-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #ff6b6b, #feca57);
+  box-shadow: 0 2px 12px rgba(255, 107, 107, 0.4);
+  cursor: pointer;
+  z-index: 3;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.live-badge:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 16px rgba(255, 107, 107, 0.6);
+}
+.live-badge::before {
+  content: '●';
+  margin-right: 6px;
+  animation: pulse 1.5s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
