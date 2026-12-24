@@ -1,4 +1,4 @@
-[🇷🇺 Русский](README.md) | **🇬🇧 English**
+[🇷🇺 Русский](README.md) | 🇬🇧 **English**
 
 # HEICLens
 
@@ -7,32 +7,100 @@
 [![License](https://img.shields.io/github/license/asmadeusx/HEICLens)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows-blue)
 
-Portable HEIC viewer for Windows. No Store, no codecs, no pain.
+Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no pain.
 
 ![HEICLens](docs/assets/img/screenshot.png)
 
 ## Features
 
-- **Portable** — one folder, no install, no registry: unpack and run `HEICLens.exe`.
-- **No Store codecs** — the HEIC/HEIF/AVIF decoder is bundled (portable ImageMagick with libheif).
-- **Fully local** — photos never leave the machine; network is used only for the update check.
-- **Navigation** — drag&drop, system open dialog, ← → arrows cycle through the folder.
-- **Instant cache** — reopening is instant (SQLite next to the app).
-- **Themes & languages** — dark/light, RU/EN, switched on the fly.
+- **Portable** — one folder, no install, no registry: unzip and run `HEICLens.exe`.
+- **No Store codecs** — HEIC/HEIF/AVIF/WEBP decoder bundled (portable ImageMagick with libheif).
+- **Fully local** — photos never leave your machine; network is used only for the update check.
+- **Navigation** — drag & drop a file or a folder, open dialog, ← → wrap-around, hold to auto-advance.
+- **Thumbnail strip** — three modes: strip / grid / carousel (`V`), click to open, auto-scroll to current.
+- **Zoom / Pan / Fit** — wheel zoom at cursor, drag to pan, double-click 1:1 ↔ fit, `1` / `0`, fullscreen `F`.
+- **Slideshow** — timed auto-advance, space to pause, interval in settings.
+- **Live Photo** — "Live" badge when a sibling `.MOV` exists; click opens the video in the system player.
+- **EXIF panel** — camera, date, exposure, lens, color profile, container frame count.
+- **Save as JPG** — export the current frame via the system dialog.
+- **Settings** — JPEG quality, cache limit, purge on exit, follow-system theme, slideshow interval.
+- **Themes & languages** — dark / light / system, RU / EN on the fly.
+- **Instant cache** — SQLite + JPG + thumbnails next to the app; re-open without conversion.
+
+## Formats
+
+| Input | Output |
+|---|---|
+| `.heic` / `.heif` (iPhone), `.avif`, `.webp` | viewing; "Save as JPG" |
+
+## Hotkeys
+
+| Keys | Action |
+|---|---|
+| `← / → / Backspace` | wrap-around navigation |
+| `Space` | next frame; pauses slideshow |
+| `Home / End` | first / last frame |
+| `1 / 0` | 100% / fit |
+| wheel / drag / dblclick | zoom at cursor / pan / 1:1 ↔ fit |
+| `F` / `V` | fullscreen / strip mode |
+| `Esc` | close toast and EXIF panel |
+
+## Settings
+
+- JPEG quality (default **80**); changing quality clears the cache so stale JPGs are never served.
+- Cache limit in MB (default **100**, `0` = unlimited).
+- Clear cache on exit (default **on**).
+- Theme: follow system / dark / light.
+- Slideshow interval in seconds (default **3**).
+
+## Cache & privacy
+
+- Cache lives in `.cache` next to `HEICLens.exe`: `heiclens.db` (SQLite) + converted JPGs + `*_thumb.jpg` thumbnails.
+- With purge-on-exit enabled, JPGs are removed on close; thumbnails survive (names embed mtime, so they can't go stale) — the strip is instant from the second session.
+- Entries older than 7 days and over-limit entries are trimmed automatically.
+- No telemetry. The only network request is the GitHub update check.
+
+## Requirements
+
+- Windows 10 1809+ / Windows 11, x64.
+- WebView2 Evergreen Runtime (present on Windows 11 and updated Windows 10; otherwise install Evergreen from Microsoft).
 
 ## Quick start
 
-1. Download `HEICLens-win-x64.zip` from [Releases](https://github.com/asmadeusx/HEICLens/releases/latest).
-2. Unpack to any folder.
-3. Run `HEICLens.exe` and drop a `.heic` file (or use "Open file…").
+1. Download the `win-x64` archive from [Releases](https://github.com/asmadeusx/HEICLens/releases/latest).
+2. Unzip anywhere.
+3. Run `HEICLens.exe` and drop a `.heic` (or a folder) into the window, or use "Open file…".
 
-## Building from source
+## Build from source
 
-Requires: [Go](https://go.dev/), [Wails v2](https://wails.io/), [Node.js](https://nodejs.org/) (frontend only), [7-Zip](https://www.7-zip.org/).
+Requires [Go](https://go.dev/), [Wails v2](https://wails.io/), [Node.js](https://nodejs.org/) (frontend only), [7-Zip](https://www.7-zip.org/).
 
 ```powershell
 go install github.com/wailsapp/wails/v2/cmd/wails@latest
 cd frontend && npm install && cd ..
-./scripts/get-magick.ps1          # downloads portable ImageMagick into build/bin/magick
+./scripts/get-magick.ps1          # portable ImageMagick into build/bin/magick
+./scripts/trim-magick.ps1         # optional: strip unused delegates
 wails build -platform windows/amd64
+go test ./...                     # unit tests
+# integration (needs magick + fixture):
+$env:HEICLENS_MAGICK = "$PWD\build\bin\magick\magick.exe"
+$env:HEICLENS_TEST_HEIC = "$PWD\testdata\sample.heic"
+go test -tags integration ./...
 ```
+
+## Size & engine — honestly
+
+The archive is **~110 MB**: the portable ImageMagick build is a static single-exe (~253 MB on disk) with all delegates baked in, so it cannot be trimmed. We deliberately chose correctness (P3→sRGB color, orientation, AVIF via libheif) over size. Swapping the engine to `heif-convert` (~10 MB) is considered for the future; `trim-magick.ps1` is kept for a possible dll build.
+
+## Licenses & credits
+
+- Project license — see [LICENSE](LICENSE).
+- ImageMagick — ImageMagick License; libheif / libde265 — LGPL; libaom / dav1d / libwebp — BSD; lcms — MIT. Texts ship in `build/bin/magick/LICENSE.txt` and `NOTICE.txt` inside the archive.
+- App icon: "Images pictures photos" — Laura Reen, CC BY 4.0.
+
+## Troubleshooting
+
+- **Won't start / white screen** — install the WebView2 Evergreen Runtime.
+- **SmartScreen warning** — the file was downloaded from the internet; "More info" → "Run anyway" (no code signing).
+- **Reset settings & cache** — close the app and delete the `.cache` folder next to the exe.
+- **Colors look different** — conversion targets sRGB; on wide-gamut displays hues may differ from the original P3.
