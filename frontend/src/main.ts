@@ -740,8 +740,12 @@ void (async () => {
 $('dlgClose').addEventListener('click', () => ($('updateDlg') as HTMLDialogElement).close());
 $('settingsBtn').addEventListener('click', () => {
   void openSettings((msg, kind) => showToast(msg, kind))
-    .then(() => loadSlideSec())
     .catch(e => showError(localizeError(e)));
+});
+// openSettings резолвится при ОТКРЫТИИ диалога, не при сохранении:
+// интервал перечитываем по close (после «Сохранить» или ✕) и применяем к идущему показу.
+$('settingsDlg').addEventListener('close', () => {
+  void loadSlideSec().then(() => { if (slideOn) startSlideshow(); });
 });
 $('aboutBtn').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).showModal());
 $('aboutClose').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).close());
