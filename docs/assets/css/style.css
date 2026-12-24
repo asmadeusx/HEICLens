@@ -95,3 +95,9 @@ footer {
 }
 footer a { color: var(--muted); }
 footer a:hover { color: var(--accent); }
+
+/* таблица горячих клавиш на лендинге */
+.hotkeys { width: 100%; max-width: 720px; margin: 0 auto; border-collapse: collapse; font-size: 0.9rem; }
+.hotkeys td { padding: 6px 10px; border-bottom: 1px dashed var(--border, #2a3441); vertical-align: top; }
+.hotkeys td:first-child { white-space: nowrap; color: var(--muted, #8b98a5); }
+.hotkeys code { color: inherit; }
