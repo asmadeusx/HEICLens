@@ -30,6 +30,10 @@ export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
 }
 
+export function IsDir(arg1) {
+  return window['go']['main']['App']['IsDir'](arg1);
+}
+
 export function ListDir(arg1) {
   return window['go']['main']['App']['ListDir'](arg1);
 }

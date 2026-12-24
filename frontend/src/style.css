@@ -584,3 +584,9 @@ dialog#settingsDlg .dlg-actions {
   border-color: var(--accent);
   box-shadow: 0 0 12px var(--glow);
 }
+
+dialog#aboutDlg { max-width: 480px; }
+.hotkeys { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 8px 0; }
+.hotkeys td { padding: 4px 6px; border-bottom: 1px dashed var(--border); vertical-align: top; }
+.hotkeys td:first-child { white-space: nowrap; color: var(--muted); }
+.hotkeys code { color: var(--fg); }

@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { getTheme, toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir } from '../wailsjs/go/main/App';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -167,8 +167,9 @@ function baseOf(p: string): string {
 function samePath(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
+
 async function loadItems(path: string): Promise<void> {
-  const dir = dirOf(path);
+  const dir = (await IsDir(path)) ? path : dirOf(path);
   if (dir === itemsDir && items.length) return;
   items = await ListDir(path);
   itemsDir = dir;
@@ -353,9 +354,20 @@ function step(delta: number) {
 
 async function open(path: string) {
   stopSlideshow();
+  const isDir = await IsDir(path);
   await loadItems(path);
+  if (!items.length) {
+    showError(t('error.emptyFolder'));
+    return;
+  }
   pos = items.findIndex(p => samePath(p, path));
-  if (pos < 0) pos = 0;
+  if (pos < 0) {
+    if (!isDir) {
+      showError(t('error.unsupported'));
+      return;
+    }
+    pos = 0; // drop папки → первый файл
+  }
   updateCounter();
   renderFilmstrip();
   show(items[pos]);
@@ -599,6 +611,7 @@ document.addEventListener('keydown', e => {
       break;
     case 'Escape':
       hideToast();
+      exifPanel.classList.remove('open');
       break;
   }
 });

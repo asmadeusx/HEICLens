@@ -464,7 +464,11 @@ func (a *App) OpenWithSystem(path string) error {
 // ListDir возвращает отсортированные пути поддерживаемых файлов папки,
 // в которой лежит path — для синхронной навигации на фронтенде.
 func (a *App) ListDir(path string) ([]string, error) {
-	items, err := gallery.List(filepath.Dir(path))
+	dir := filepath.Dir(path)
+	if fi, err := os.Stat(path); err == nil && fi.IsDir() {
+		dir = path // drop папки листит саму папку, а не её родителя
+	}
+	items, err := gallery.List(dir)
 	if err != nil {
 		return nil, &appError{Code: "fileNotFound", Detail: err.Error()}
 	}
@@ -473,6 +477,12 @@ func (a *App) ListDir(path string) ([]string, error) {
 		paths = append(paths, it.Path)
 	}
 	return paths, nil
+}
+
+// IsDir сообщает, является ли путь папкой (для корректного drop папки/файла).
+func (a *App) IsDir(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.IsDir()
 }
 
 // ensureConverted — single-flight конвертация: параллельные запросы одного файла
