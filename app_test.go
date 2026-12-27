@@ -73,6 +73,37 @@ func TestGetFileStampChangesOnModify(t *testing.T) {
 	}
 }
 
+func TestFirstOpenArgAndQueue(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "photo.heic")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := firstOpenArg([]string{"--flag", file}, dir); got != file {
+		t.Fatalf("absolute arg: got %q want %q", got, file)
+	}
+	if got := firstOpenArg([]string{"photo.heic"}, dir); got != file {
+		t.Fatalf("relative arg: got %q want %q", got, file)
+	}
+	if got := firstOpenArg([]string{"--flag", "missing.heic"}, dir); got != "" {
+		t.Fatalf("missing arg must be ignored, got %q", got)
+	}
+
+	app := NewApp(dir)
+	defer app.shutdown(context.Background())
+	app.SetInitialPath(file)
+	app.HandleSecondInstance([]string{"photo.heic"}, dir)
+	if got := app.TakeOpenPath(); got != file {
+		t.Fatalf("initial path: got %q", got)
+	}
+	if got := app.TakeOpenPath(); got != file {
+		t.Fatalf("second instance path: got %q", got)
+	}
+	if got := app.TakeOpenPath(); got != "" {
+		t.Fatalf("queue must be empty, got %q", got)
+	}
+}
+
 func TestConversionGateForegroundBeatsBackground(t *testing.T) {
 	g := newConversionGate()
 	if !g.acquireBG() {

@@ -69,3 +69,7 @@ export function SetSettingValue(arg1, arg2) {
 export function Settings() {
   return window['go']['main']['App']['Settings']();
 }
+
+export function TakeOpenPath() {
+  return window['go']['main']['App']['TakeOpenPath']();
+}

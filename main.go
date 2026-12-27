@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 
 	"heiclens/internal/version"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
 )
 
 //go:embed all:frontend/dist
@@ -22,7 +24,15 @@ func main() {
 		return
 	}
 
-	app := NewApp(exeDir())
+	baseDir := exeDir()
+	app := NewApp(baseDir)
+	if p := firstOpenArg(os.Args[1:], ""); p != "" {
+		app.SetInitialPath(p)
+	}
+	// Профиль WebView2 (localStorage: тема, язык, режим ленты) храним в .cache,
+	// чтобы удаление .cache полностью сбрасывало приложение без следов в %APPDATA%.
+	webviewDir := filepath.Join(baseDir, ".cache", "webview")
+	_ = os.MkdirAll(webviewDir, 0o755)
 
 	debug := options.Debug{
 		OpenInspectorOnStartup: os.Getenv("HEICLENS_DEVTOOLS") == "1",
@@ -41,7 +51,16 @@ func main() {
 		OnBeforeClose:    app.beforeClose,
 		OnShutdown:       app.shutdown,
 		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true},
-		Bind:             []interface{}{app},
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "asmadeusx-heiclens",
+			OnSecondInstanceLaunch: func(data options.SecondInstanceData) {
+				app.HandleSecondInstance(data.Args, data.WorkingDirectory)
+			},
+		},
+		Windows: &windows.Options{
+			WebviewUserDataPath: webviewDir,
+		},
+		Bind: []interface{}{app},
 	}); err != nil {
 		log.Fatal(err)
 	}

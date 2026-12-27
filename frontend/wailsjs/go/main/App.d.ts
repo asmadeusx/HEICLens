@@ -35,3 +35,5 @@ export function SaveJPG(arg1:string):Promise<string>;
 export function SetSettingValue(arg1:string,arg2:string):Promise<void>;
 
 export function Settings():Promise<Record<string, string>>;
+
+export function TakeOpenPath():Promise<string>;

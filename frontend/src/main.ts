@@ -2,8 +2,8 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir } from '../wailsjs/go/main/App';
-import { OnFileDrop } from '../wailsjs/runtime/runtime';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath } from '../wailsjs/go/main/App';
+import { OnFileDrop, EventsOn } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
 applyI18n();
@@ -258,13 +258,15 @@ function scheduleMeta(path: string) {
 ['dragleave', 'drop'].forEach(ev =>
   dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('hover'); }));
 
-function registerDrop() {
+function registerRuntimeHooks() {
   OnFileDrop((_x, _y, paths) => {
     if (paths && paths.length > 0) void open(paths[0]);
   }, false);
+  EventsOn('open-path', () => { void drainOpenPaths(); });
+  void drainOpenPaths();
 }
-if (document.readyState === 'complete') registerDrop();
-else window.addEventListener('load', registerDrop);
+if (document.readyState === 'complete') registerRuntimeHooks();
+else window.addEventListener('load', registerRuntimeHooks);
 
 $('openBtn').addEventListener('click', async () => {
   try {
@@ -425,6 +427,16 @@ function step(delta: number) {
   pos = (pos + delta + items.length) % items.length;
   updateCounter();
   show(items[pos]);
+}
+
+async function drainOpenPaths() {
+  try {
+    for (;;) {
+      const p = await TakeOpenPath();
+      if (!p) break;
+      void open(p);
+    }
+  } catch { /* не блокируем запуск */ }
 }
 
 async function open(path: string) {

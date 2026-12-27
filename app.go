@@ -53,6 +53,8 @@ type App struct {
 	thumbInflight              map[string]*thumbCall
 	gate                       *conversionGate
 	trimMu                     sync.Mutex
+	openMu                     sync.Mutex
+	pendingOpen                []string
 	geomMu                     sync.Mutex
 	geomW, geomH, geomX, geomY int // кэш геометрии: beforeClose не имеет права звать runtime
 }
@@ -80,6 +82,67 @@ func exeDir() string {
 	}
 	wd, _ := os.Getwd()
 	return wd
+}
+
+// firstOpenArg выбирает первый существующий путь из аргументов командной строки.
+func firstOpenArg(args []string, workingDir string) string {
+	for _, arg := range args {
+		if arg == "" || strings.HasPrefix(arg, "-") {
+			continue
+		}
+		p := arg
+		if !filepath.IsAbs(p) && workingDir != "" {
+			p = filepath.Join(workingDir, p)
+		}
+		if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		}
+		if fi, err := os.Stat(p); err == nil && (fi.IsDir() || fi.Mode().IsRegular()) {
+			return p
+		}
+	}
+	return ""
+}
+
+// SetInitialPath — путь, переданный при первом запуске (CLI / «Открыть с помощью»).
+func (a *App) SetInitialPath(path string) {
+	if path == "" {
+		return
+	}
+	a.openMu.Lock()
+	a.pendingOpen = append(a.pendingOpen, path)
+	a.openMu.Unlock()
+}
+
+// HandleSecondInstance вызывается Wails в уже запущенном экземпляре при попытке
+// открыть второй: разворачивает окно и ставит путь из аргументов в очередь.
+func (a *App) HandleSecondInstance(args []string, workingDir string) {
+	if a.ctx != nil {
+		runtime.WindowUnminimise(a.ctx)
+		runtime.Show(a.ctx)
+	}
+	p := firstOpenArg(args, workingDir)
+	if p == "" {
+		return
+	}
+	a.openMu.Lock()
+	a.pendingOpen = append(a.pendingOpen, p)
+	a.openMu.Unlock()
+	if a.ctx != nil {
+		runtime.EventsEmit(a.ctx, "open-path")
+	}
+}
+
+// TakeOpenPath забирает следующий путь из очереди внешних open-запросов.
+func (a *App) TakeOpenPath() string {
+	a.openMu.Lock()
+	defer a.openMu.Unlock()
+	if len(a.pendingOpen) == 0 {
+		return ""
+	}
+	p := a.pendingOpen[0]
+	a.pendingOpen = a.pendingOpen[1:]
+	return p
 }
 
 func (a *App) startup(ctx context.Context) {
