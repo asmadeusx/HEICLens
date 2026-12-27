@@ -592,7 +592,7 @@ func (a *App) imageURL(path string, background bool, frame, rotation int) (strin
 	if err != nil {
 		return "", err
 	}
-	return "/__img/" + filepath.Base(out), nil
+	return "/__img/" + filepath.Base(out) + "?q=" + strconv.Itoa(a.jpegQuality()), nil
 }
 
 // GetThumb возвращает URL миниатюры; генерит при отсутствии (детерминированный путь).

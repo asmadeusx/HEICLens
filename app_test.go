@@ -277,6 +277,25 @@ func TestAssetHandler(t *testing.T) {
 	if rr.Header().Get("Content-Type") != "image/jpeg" {
 		t.Fatalf("content-type=%q", rr.Header().Get("Content-Type"))
 	}
+	etag := rr.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("ETag header is missing")
+	}
+	if cc := rr.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("cache-control=%q", cc)
+	}
+	rr304 := httptest.NewRecorder()
+	req304 := httptest.NewRequest(http.MethodGet, "/__img/"+name, nil)
+	req304.Header.Set("If-None-Match", etag)
+	app.serveAsset(rr304, req304)
+	if rr304.Code != http.StatusNotModified {
+		t.Fatalf("conditional GET: code=%d want 304", rr304.Code)
+	}
+	rrQuery := httptest.NewRecorder()
+	app.serveAsset(rrQuery, httptest.NewRequest(http.MethodGet, "/__img/"+name+"?q=80", nil))
+	if rrQuery.Code != http.StatusOK || rrQuery.Body.String() != "jpeg-data" {
+		t.Fatalf("query serve: code=%d body=%q", rrQuery.Code, rrQuery.Body.String())
+	}
 
 	badPaths := []string{
 		"/__img/../" + name,
