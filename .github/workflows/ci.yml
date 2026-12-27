@@ -64,6 +64,8 @@ jobs:
         run: |
           $f = & build/bin/magick/magick.exe -list format
           if (-not ($f | Select-String 'HEIC')) { throw 'No HEIC support in this magick build!' }
+          $exes = @(Get-ChildItem build/bin/magick -Filter '*.exe')
+          if ($exes.Count -ne 1 -or $exes[0].Name -ne 'magick.exe') { throw "Unexpected magick exes: $($exes.Name -join ', ')" }
       - name: Build frontend
         working-directory: frontend
         run: |

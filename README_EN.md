@@ -101,7 +101,7 @@ go test -tags integration ./...
 
 ## Size & engine — honestly
 
-The archive is **~110 MB**: the portable ImageMagick build is a static single-exe (~253 MB on disk) with all delegates baked in, so it cannot be trimmed. We deliberately chose correctness (P3→sRGB color, orientation, AVIF via libheif) over size. Swapping the engine to `heif-convert` (~10 MB) is considered for the future; `trim-magick.ps1` is kept for a possible dll build.
+The archive is **~19 MB** (down from ~110 MB): only `magick.exe` (~32 MB on disk) plus configs/licenses remain in `magick/`; 7 identical unused executables from the portable ImageMagick build (`compare/composite/conjure/identify/mogrify/montage/stream`) and `ChangeLog.md` are removed by `scripts/trim-magick.ps1`. We deliberately chose correctness (P3→sRGB color, orientation, AVIF via libheif) over size; after packaging optimization the `heif-convert` (~10 MB) engine swap was re-evaluated and found not worthwhile (~5–10 MB extra savings vs large rewrite and risk to WebP/multi-frame/color) — revisit only if <10–15 MB, ARM64 or cross-platform is needed.
 
 ## Licenses & credits
 

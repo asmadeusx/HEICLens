@@ -2,6 +2,17 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/), версии — [SemVer](https://semver.org/).
 
+## [1.5.1] - 2026-12-27
+
+### Changed
+- `scripts/trim-magick.ps1`: удаляются 7 неиспользуемых одинаковых exe из portable ImageMagick (`compare/composite/conjure/identify/mogrify/montage/stream`) и `ChangeLog.md`; `magick/` уменьшается с 252.9 до 32.1 МБ, релизный архив — с ~116 до **~19 МБ** (~-84%).
+- `trim-magick.ps1` больше не считает `webp/sharpyuv/lqr` удаляемыми для DLL-сборок.
+- CI (build-smoke) и Release проверяют, что в `magick/` остался только `magick.exe`.
+- README RU/EN и FAQ лендинга: актуальный размер ~19 МБ и пересмотренный вывод по движку.
+
+### Notes
+- После оптимизации упаковки своп движка на `heif-convert` (~10 МБ) признан нерентабельным: экономия ~5–10 МБ при большой переработке (WebP, цвет P3→sRGB, многокадровость, внешние DLL/LGPL). Возврат к вопросу — при требовании <10–15 МБ, ARM64 или кросс-платформы.
+
 ## [1.5.0] - 2026-12-27
 
 ### Added

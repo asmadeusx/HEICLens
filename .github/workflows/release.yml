@@ -74,6 +74,10 @@ jobs:
           foreach ($f in @('HEICLens.exe', 'magick\magick.exe', 'LICENSE', 'README.md', 'LICENSES\ICONS.md')) {
             if (-not (Test-Path (Join-Path $tmp $f))) { throw "Missing in archive: $f" }
           }
+          $magickExes = @(Get-ChildItem (Join-Path $tmp 'magick') -Filter '*.exe')
+          if ($magickExes.Count -ne 1 -or $magickExes[0].Name -ne 'magick.exe') {
+            throw "Unexpected magick exes in archive: $($magickExes.Name -join ', ')"
+          }
 
       - name: Release notes from CHANGELOG
         shell: pwsh
