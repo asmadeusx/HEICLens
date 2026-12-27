@@ -2,6 +2,14 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/), версии — [SemVer](https://semver.org/).
 
+## [1.6.1] - 2026-12-27
+
+### Fixed
+- Масштабирование изображения в просмотрщике: `#viewer` теперь позиционируется и масштабируется через layout-размеры (`left/top/width/height`), без CSS `transform: scale()` и `will-change: transform`. В WebView2/Chromium большое изображение при дробном масштабе больше не распадается на смещённые GPU-тайлы.
+
+### Tests
+- Playwright E2E: проверка, что зум меняет layout-размеры `#viewer`, оставляя `transform: none`; вручную проверены живые HEIC (`sample2`–`sample4`), включая portrait/orientation.
+
 ## [1.6.0] - 2026-12-27
 
 ### Added
