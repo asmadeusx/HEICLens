@@ -8,6 +8,8 @@ export function FindLiveVideo(arg1:string):Promise<string>;
 
 export function GetExif(arg1:string):Promise<Record<string, string>>;
 
+export function GetFileStamp(arg1:string):Promise<string>;
+
 export function GetFrameCount(arg1:string):Promise<number>;
 
 export function GetImage(arg1:string):Promise<string>;

@@ -14,6 +14,10 @@ export function GetExif(arg1) {
   return window['go']['main']['App']['GetExif'](arg1);
 }
 
+export function GetFileStamp(arg1) {
+  return window['go']['main']['App']['GetFileStamp'](arg1);
+}
+
 export function GetFrameCount(arg1) {
   return window['go']['main']['App']['GetFrameCount'](arg1);
 }

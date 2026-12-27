@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -37,6 +40,36 @@ func TestValidateSettingValue(t *testing.T) {
 		if _, err := validateSettingValue(tc.key, tc.in); err == nil {
 			t.Fatalf("validateSettingValue(%q, %q) expected error", tc.key, tc.in)
 		}
+	}
+}
+
+func TestGetFileStampChangesOnModify(t *testing.T) {
+	dir := t.TempDir()
+	app := NewApp(dir)
+	defer app.shutdown(context.Background())
+	p := filepath.Join(dir, "a.heic")
+	if err := os.WriteFile(p, []byte("one"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s1, err := app.GetFileStamp(p)
+	if err != nil || s1 == "" {
+		t.Fatalf("stamp1=%q err=%v", s1, err)
+	}
+	if err := os.WriteFile(p, []byte("two-two"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(p, time.Now().Add(time.Second), time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := app.GetFileStamp(p)
+	if err != nil || s2 == "" {
+		t.Fatalf("stamp2=%q err=%v", s2, err)
+	}
+	if s1 == s2 {
+		t.Fatal("stamp should change after file modification")
+	}
+	if _, err := app.GetFileStamp(dir); err == nil {
+		t.Fatal("directory stamp must fail")
 	}
 }
 

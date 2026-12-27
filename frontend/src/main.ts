@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir } from '../wailsjs/go/main/App';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -172,49 +172,77 @@ function samePath(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
 }
 
-async function loadItems(path: string): Promise<void> {
+interface DirListing {
+  dir: string;
+  items: string[];
+  sig: string;
+}
+
+async function fetchItems(path: string): Promise<DirListing> {
   const dir = (await IsDir(path)) ? path : dirOf(path);
-  const next = await ListDir(path);
-  const sig = dir + '\n' + next.join('\n');
-  items = next;
-  itemsDir = dir;
-  if (sig !== itemsSig) {
-    itemsSig = sig;
+  const list = await ListDir(path);
+  return { dir, items: list, sig: dir + '\n' + list.join('\n') };
+}
+
+function applyItems(next: DirListing): void {
+  items = next.items;
+  itemsDir = next.dir;
+  if (next.sig !== itemsSig) {
+    itemsSig = next.sig;
     listRev++;
   }
 }
 
-// --- кэш изображений (LRU на 8) ---
+// --- кэш изображений (LRU на 8), ключ = путь + mtime/размер файла ---
 const imgCache = new Map<string, string>();
 const imgPending = new Map<string, Promise<string>>();
-function getImage(path: string, background = false): Promise<string> {
-  const hit = imgCache.get(path);
+let imgEpoch = 0;
+
+function cacheKey(path: string, stamp: string): string {
+  return `${path}|${stamp}`;
+}
+
+function invalidateImageCache(): void {
+  imgEpoch++;
+  imgCache.clear();
+  imgPending.clear();
+}
+
+function getImage(path: string, stamp: string, background = false): Promise<string> {
+  const key = cacheKey(path, stamp);
+  const hit = imgCache.get(key);
   if (hit) return Promise.resolve(hit);
-  const pending = imgPending.get(path);
+  const pending = imgPending.get(key);
   if (pending) {
     if (background) return pending;
     // Фоновый prefetch мог быть отменён/пропущен — повторяем как foreground.
-    return pending.catch(() => getImage(path, false));
+    return pending.catch(() => getImage(path, stamp, false));
   }
+  const epoch = imgEpoch;
   const req = background ? GetImagePrefetch(path) : GetImage(path);
   let p: Promise<string>;
   p = req
     .then(url => {
-      imgCache.set(path, url);
-      if (imgCache.size > 8) {
-        const oldest = imgCache.keys().next().value;
-        if (oldest !== undefined) imgCache.delete(oldest);
+      if (epoch === imgEpoch) {
+        imgCache.set(key, url);
+        if (imgCache.size > 8) {
+          const oldest = imgCache.keys().next().value;
+          if (oldest !== undefined) imgCache.delete(oldest);
+        }
       }
       return url;
     })
     .finally(() => {
-      if (imgPending.get(path) === p) imgPending.delete(path);
+      if (imgPending.get(key) === p) imgPending.delete(key);
     });
-  imgPending.set(path, p);
+  imgPending.set(key, p);
   return p;
 }
 function warm(path: string | undefined) {
-  if (path) void getImage(path, true).catch(() => {});
+  if (!path) return;
+  void GetFileStamp(path)
+    .then(stamp => getImage(path, stamp, true))
+    .catch(() => {});
 }
 
 // --- метаданные (debounce) ---
@@ -326,17 +354,41 @@ async function checkLivePhoto(path: string) {
   } catch { /* не критично */ }
 }
 
+function resetViewerState() {
+  currentPath = null;
+  liveVideoPath = null;
+  $('liveBadge').classList.add('hidden');
+  viewer.removeAttribute('src');
+  stage.classList.add('hidden');
+  nav.classList.add('hidden');
+  dropzone.querySelector('.hint')?.classList.remove('hidden');
+  exifPanel.classList.remove('open');
+  exifList.innerHTML = '';
+  $('counter').textContent = '';
+}
+
+function restoreAfterShowError() {
+  const cur = currentPath;
+  if (cur) {
+    const idx = items.findIndex(p => samePath(p, cur));
+    if (idx >= 0) {
+      pos = idx;
+      updateCounter();
+      syncFilmstripActive();
+      return;
+    }
+  }
+  // Показанного файла нет в текущем списке — сбрасываем сцену в пустое состояние,
+  // но оставляем список папки, чтобы можно было выбрать другой кадр.
+  resetViewerState();
+  pos = Math.max(pos, 0);
+  updateCounter();
+  syncFilmstripActive();
+}
+
 function show(path: string) {
   if (!path) return;
   const seq = ++openSeq;
-  const hit = imgCache.get(path);
-  if (hit) {
-    stopSpinnerClock();
-    hideSpinner();
-    applyNow(path, hit);
-    scheduleMeta(path);
-    return;
-  }
   showSpinnerDelayed();
   startSpinnerClock();
   const guard = window.setTimeout(() => {
@@ -344,9 +396,11 @@ function show(path: string) {
     openSeq++; // поздний ответ уже не должен перетирать состояние после таймаута
     hideSpinner();
     stopSpinnerClock();
+    restoreAfterShowError();
     showError(t('error.openTimeout'));
   }, OPEN_TIMEOUT_MS);
-  getImage(path)
+  GetFileStamp(path)
+    .then(stamp => getImage(path, stamp, false))
     .then(url => {
       if (seq !== openSeq) return;
       applyNow(path, url);
@@ -354,6 +408,7 @@ function show(path: string) {
     })
     .catch(e => {
       if (seq !== openSeq) return;
+      restoreAfterShowError();
       showError(localizeError(e));
     })
     .finally(() => {
@@ -374,23 +429,26 @@ function step(delta: number) {
 
 async function open(path: string) {
   stopSlideshow();
-  const isDir = await IsDir(path);
-  await loadItems(path);
-  if (!items.length) {
-    showError(t('error.emptyFolder'));
-    return;
-  }
-  pos = items.findIndex(p => samePath(p, path));
-  if (pos < 0) {
-    if (!isDir) {
+  try {
+    const isDir = await IsDir(path);
+    const next = await fetchItems(path);
+    if (!next.items.length) {
+      showError(t('error.emptyFolder'));
+      return;
+    }
+    const nextPos = next.items.findIndex(p => samePath(p, path));
+    if (nextPos < 0 && !isDir) {
       showError(t('error.unsupported'));
       return;
     }
-    pos = 0; // drop папки → первый файл
+    applyItems(next);
+    pos = nextPos >= 0 ? nextPos : 0; // drop папки → первый файл
+    updateCounter();
+    renderFilmstrip();
+    show(items[pos]);
+  } catch (e) {
+    showError(localizeError(e));
   }
-  updateCounter();
-  renderFilmstrip();
-  show(items[pos]);
 }
 
 // --- лента миниатюр ---
@@ -784,6 +842,7 @@ $('settingsBtn').addEventListener('click', () => {
 // openSettings резолвится при ОТКРЫТИИ диалога, не при сохранении:
 // интервал перечитываем по close (после «Сохранить» или ✕) и применяем к идущему показу.
 $('settingsDlg').addEventListener('close', () => {
+  invalidateImageCache();
   syncTheme();
   void loadSlideSec().then(() => { if (slideOn) startSlideshow(); });
 });

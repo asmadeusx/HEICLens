@@ -615,6 +615,16 @@ func (a *App) IsDir(path string) bool {
 	return err == nil && fi.IsDir()
 }
 
+// GetFileStamp возвращает отпечаток файла (mtime в нс + размер) для инвалидации
+// фронтенд-кэша изображений при изменении файла на диске.
+func (a *App) GetFileStamp(path string) (string, error) {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return "", &appError{Code: "fileNotFound", Detail: path}
+	}
+	return strconv.FormatInt(fi.ModTime().UnixNano(), 10) + "|" + strconv.FormatInt(fi.Size(), 10), nil
+}
+
 // ensureConverted — single-flight конвертация с ограниченным параллелизмом:
 // параллельные запросы одного файла ждут одну конвертацию, foreground-приоритет
 // и фоновая запись через временный файл (temp → rename).
@@ -713,7 +723,7 @@ func (a *App) trimCache() {
 }
 
 func cacheName(path string, fi os.FileInfo) string {
-	h := sha1.Sum(fmt.Appendf(nil, "%s|%d|%d", path, fi.ModTime().Unix(), fi.Size()))
+	h := sha1.Sum(fmt.Appendf(nil, "%s|%d|%d", path, fi.ModTime().UnixNano(), fi.Size()))
 	return hex.EncodeToString(h[:8])
 }
 

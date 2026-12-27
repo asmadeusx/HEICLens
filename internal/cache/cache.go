@@ -180,7 +180,7 @@ func (s *Store) Get(src string, mtime time.Time, size int64) (string, bool, erro
 	var out string
 	err := s.db.QueryRow(
 		`SELECT out_path FROM cache WHERE src_path=? AND src_mtime=? AND src_size=?`,
-		src, mtime.Unix(), size,
+		src, mtime.UnixNano(), size,
 	).Scan(&out)
 	if err == sql.ErrNoRows {
 		return "", false, nil
@@ -204,7 +204,7 @@ func (s *Store) Put(src, out string, mtime time.Time, size int64) error {
 		 VALUES (?, ?, ?, ?, ?, ?)
 		 ON CONFLICT (src_path, src_mtime, src_size)
 		 DO UPDATE SET out_path=excluded.out_path, created_at=excluded.created_at, last_used_at=excluded.last_used_at`,
-		src, mtime.Unix(), size, out, now, now,
+		src, mtime.UnixNano(), size, out, now, now,
 	)
 	return err
 }
