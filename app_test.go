@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -376,6 +377,28 @@ func TestConversionGateCancelsActiveBackground(t *testing.T) {
 	}
 	g.releaseFG()
 	g.releaseBG()
+}
+
+func TestDiagnosticsAndErrorLog(t *testing.T) {
+	dir := t.TempDir()
+	app := NewApp(dir)
+	defer app.shutdown(context.Background())
+	if err := app.SetSettingValue("log.enabled", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.SetSettingValue("log.enabled", "2"); err == nil {
+		t.Fatal("invalid log.enabled must fail")
+	}
+	app.logError("test-scope", fmt.Errorf("boom-123"))
+	text := app.DiagnosticsText()
+	for _, want := range []string{"HEICLens diagnostics", "Version:", "Runtime:", "WebView2:", "Health:", "Settings:", "Cache:", "boom-123", "log.enabled=1"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("diagnostics missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "last.path") {
+		t.Fatal("diagnostics must not expose last.path")
+	}
 }
 
 func TestConversionGateForegroundBeatsBackground(t *testing.T) {

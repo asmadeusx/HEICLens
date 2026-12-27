@@ -154,7 +154,10 @@
       <tr><td><code>R / F5</code></td><td data-i18n="hotkeys.rotateRefresh">повернуть на 90° / обновить папку</td></tr>
       <tr><td><code>Esc</code></td><td data-i18n="hotkeys.esc">закрыть тост и панель EXIF</td></tr>
     </table>
-    <button id="aboutClose">✕</button>
+    <div class="dlg-actions">
+      <button id="diagBtn" class="btn" data-i18n="diag.export">Экспорт диагностики…</button>
+      <button id="aboutClose">✕</button>
+    </div>
   </dialog>
 
   <dialog id="settingsDlg">
@@ -180,6 +183,10 @@
       <label class="checkbox">
         <input type="checkbox" name="purgeOnExit" />
         <span data-i18n="settings.purgeOnExit">Очищать кэш при выходе</span>
+      </label>
+      <label class="checkbox">
+        <input type="checkbox" name="logEnabled" />
+        <span data-i18n="settings.logEnabled">Вести лог ошибок (.cache/heiclens.log)</span>
       </label>
       <label>
         <span data-i18n="settings.slideshow">Интервал slideshow (сек):</span>

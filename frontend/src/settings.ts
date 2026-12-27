@@ -20,6 +20,7 @@ export async function openSettings(showToast: (msg: string, kind: 'ok' | 'error'
     const qualityValue = document.getElementById('qualityValue') as HTMLSpanElement;
     const cacheMaxInput = form.querySelector('input[name="cacheMax"]') as HTMLInputElement;
     const purgeOnExitInput = form.querySelector('input[name="purgeOnExit"]') as HTMLInputElement;
+    const logEnabledInput = form.querySelector('input[name="logEnabled"]') as HTMLInputElement;
     const themeSelect = form.querySelector('select[name="theme"]') as HTMLSelectElement;
     const slideshowInput = form.querySelector('input[name="slideshowSec"]') as HTMLInputElement;
 
@@ -28,6 +29,7 @@ export async function openSettings(showToast: (msg: string, kind: 'ok' | 'error'
     qualityValue.textContent = qualityInput.value;
     cacheMaxInput.value = s['cache.max_mb'] || '100';
     purgeOnExitInput.checked = (s['cache.purge_on_exit'] || '1') === '1';
+    logEnabledInput.checked = (s['log.enabled'] || '0') === '1';
     slideshowInput.value = s['slideshow.sec'] || '3';
     themeSelect.value = getTheme();
 
@@ -48,6 +50,7 @@ export async function openSettings(showToast: (msg: string, kind: 'ok' | 'error'
         await SetSettingValue('jpeg.quality', String(quality));
         await SetSettingValue('cache.max_mb', String(cacheMax));
         await SetSettingValue('cache.purge_on_exit', purgeOnExitInput.checked ? '1' : '0');
+        await SetSettingValue('log.enabled', logEnabledInput.checked ? '1' : '0');
         await SetSettingValue('slideshow.sec', String(slideshowSec));
         setTheme(themeSelect.value as 'dark' | 'light' | 'system');
         showToast(t('settings.saved'), 'ok');

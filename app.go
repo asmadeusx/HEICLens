@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +59,7 @@ type App struct {
 	watchMu                    sync.Mutex
 	watchStop                  chan struct{}
 	watchDir                   string
+	logMu                      sync.Mutex
 	geomMu                     sync.Mutex
 	geomW, geomH, geomX, geomY int // кэш геометрии: beforeClose не имеет права звать runtime
 }
@@ -191,6 +194,7 @@ func (a *App) ensureDefaults() {
 		"cache.max_mb":        "100",
 		"cache.purge_on_exit": "1",
 		"slideshow.sec":       "3",
+		"log.enabled":         "0",
 	}
 	for k, v := range defaults {
 		if _, ok, _ := a.store.GetSetting(k); !ok {
@@ -365,6 +369,11 @@ func validateSettingValue(key, value string) (string, error) {
 			return fail()
 		}
 		return strconv.Itoa(n), nil
+	case "log.enabled":
+		if value != "0" && value != "1" {
+			return fail()
+		}
+		return value, nil
 	default:
 		return value, nil
 	}
@@ -726,6 +735,7 @@ func (a *App) generatePreview(src, dst string, frame, rotation int, background b
 		if errors.Is(err, magick.ErrCanceled) {
 			return errPrefetchCanceled
 		}
+		a.logError("preview "+src, err)
 		return err
 	}
 	if err := os.Rename(tmp, dst); err != nil {
@@ -785,6 +795,7 @@ func (a *App) GetExif(path string) (map[string]string, error) {
 	}
 	data, err := magick.Exif(mp, path)
 	if err != nil {
+		a.logError("exif "+path, err)
 		return nil, err
 	}
 	a.meta.setExif(path, stamp, data)
@@ -879,6 +890,141 @@ func (a *App) DeleteFile(path string) error {
 		return &appError{Code: "deleteFailed", Detail: err.Error()}
 	}
 	return nil
+}
+
+// logError пишет ошибку в .cache/heiclens.log, если пользователь включил лог.
+func (a *App) logError(scope string, err error) {
+	if err == nil || a.store == nil {
+		return
+	}
+	if v, ok, _ := a.store.GetSetting("log.enabled"); !ok || v != "1" {
+		return
+	}
+	a.logMu.Lock()
+	defer a.logMu.Unlock()
+	path := filepath.Join(a.store.Dir(), "heiclens.log")
+	if fi, err := os.Stat(path); err == nil && fi.Size() > 512*1024 {
+		_ = os.Rename(path, path+".1")
+	}
+	f, openErr := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if openErr != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = fmt.Fprintf(f, "%s [%s] %v\n", time.Now().Format(time.RFC3339), scope, err)
+}
+
+// DiagnosticsText собирает текстовый отчёт об окружении, кэше и последних ошибках.
+func (a *App) DiagnosticsText() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "HEICLens diagnostics\n")
+	fmt.Fprintf(&b, "Generated: %s\n", time.Now().Format(time.RFC3339))
+	fmt.Fprintf(&b, "Version: %s (commit %s, date %s)\n", version.Version, version.Commit, version.Date)
+	fmt.Fprintf(&b, "Runtime: %s %s/%s\n", goruntime.Version(), goruntime.GOOS, goruntime.GOARCH)
+	fmt.Fprintf(&b, "WebView2: %s\n", webview2Version())
+
+	b.WriteString("\nHealth:\n")
+	if issues := a.Health(); len(issues) == 0 {
+		b.WriteString("  OK\n")
+	} else {
+		for _, issue := range issues {
+			fmt.Fprintf(&b, "  - %s\n", issue)
+		}
+	}
+
+	b.WriteString("\nSettings:\n")
+	if a.store != nil {
+		if all, err := a.store.All(); err == nil {
+			keys := make([]string, 0, len(all))
+			for k := range all {
+				if k == "last.path" {
+					continue // не светим пользовательский путь
+				}
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				fmt.Fprintf(&b, "  %s=%s\n", k, all[k])
+			}
+		} else {
+			fmt.Fprintf(&b, "  error: %v\n", err)
+		}
+	} else {
+		b.WriteString("  (store unavailable)\n")
+	}
+
+	b.WriteString("\nCache:\n")
+	if a.store == nil {
+		b.WriteString("  (cache unavailable)\n")
+	} else {
+		fmt.Fprintf(&b, "  dir: %s\n", a.store.Dir())
+		entries, err := os.ReadDir(a.store.Dir())
+		if err != nil {
+			fmt.Fprintf(&b, "  error: %v\n", err)
+		} else {
+			var jpg, thumb, preview int
+			var jpgSize, thumbSize, previewSize int64
+			for _, e := range entries {
+				if e.IsDir() {
+					continue
+				}
+				fi, err := e.Info()
+				if err != nil {
+					continue
+				}
+				name := strings.ToLower(e.Name())
+				switch {
+				case strings.HasSuffix(name, "_thumb.jpg"):
+					thumb++
+					thumbSize += fi.Size()
+				case strings.HasSuffix(name, "_preview.jpg"):
+					preview++
+					previewSize += fi.Size()
+				case strings.HasSuffix(name, ".jpg"):
+					jpg++
+					jpgSize += fi.Size()
+				}
+			}
+			fmt.Fprintf(&b, "  jpg: %d files, %d bytes\n", jpg, jpgSize)
+			fmt.Fprintf(&b, "  thumbs: %d files, %d bytes\n", thumb, thumbSize)
+			fmt.Fprintf(&b, "  previews: %d files, %d bytes\n", preview, previewSize)
+		}
+		logPath := filepath.Join(a.store.Dir(), "heiclens.log")
+		if fi, err := os.Stat(logPath); err == nil && fi.Size() > 0 {
+			b.WriteString("\nRecent errors (tail):\n")
+			data, _ := os.ReadFile(logPath)
+			if len(data) > 4000 {
+				data = data[len(data)-4000:]
+			}
+			b.Write(data)
+			if len(data) > 0 && data[len(data)-1] != '\n' {
+				b.WriteString("\n")
+			}
+		}
+	}
+	return b.String()
+}
+
+// ExportDiagnostics предлагает сохранить отчёт диагностики в файл.
+func (a *App) ExportDiagnostics() (string, error) {
+	if a.startErr != nil {
+		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
+	}
+	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		Title:           "Export HEICLens diagnostics",
+		DefaultFilename: "HEICLens-diagnostics.txt",
+		Filters:         []runtime.FileFilter{{DisplayName: "Text", Pattern: "*.txt"}},
+	})
+	if err != nil {
+		return "", &appError{Code: "saveFailed", Detail: err.Error()}
+	}
+	if dest == "" {
+		return "", nil
+	}
+	if err := os.WriteFile(dest, []byte(a.DiagnosticsText()), 0o644); err != nil {
+		return "", &appError{Code: "saveFailed", Detail: err.Error()}
+	}
+	return dest, nil
 }
 
 // Health возвращает список проблем окружения (кэш/движок) для показа при старте.
@@ -1033,6 +1179,7 @@ func (a *App) runConversion(path, storeKey string, fi os.FileInfo, background bo
 		if errors.Is(err, magick.ErrCanceled) {
 			return "", errPrefetchCanceled
 		}
+		a.logError("convert "+path, err)
 		return "", err
 	}
 	if err := os.Rename(tmp, out); err != nil {

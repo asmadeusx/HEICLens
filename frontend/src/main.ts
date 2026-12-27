@@ -5,7 +5,7 @@ import { computeUpgradedView, shouldApplyUpgrade, type PendingFullSwap } from '.
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetPreview, GetPreviewPrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health, CopyPath, CopyText, OpenInExplorer, WatchFolder, DeleteFile } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetPreview, GetPreviewPrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health, CopyPath, CopyText, OpenInExplorer, WatchFolder, DeleteFile, ExportDiagnostics } from '../wailsjs/go/main/App';
 import { OnFileDrop, EventsOn } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -1526,3 +1526,11 @@ $('settingsDlg').addEventListener('close', () => {
 });
 $('aboutBtn').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).showModal());
 $('aboutClose').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).close());
+$('diagBtn').addEventListener('click', async () => {
+  try {
+    const dest = await ExportDiagnostics();
+    if (dest) showToast(t('diag.saved') + dest, 'ok');
+  } catch (e) {
+    showError(localizeError(e));
+  }
+});

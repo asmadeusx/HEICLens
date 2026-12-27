@@ -45,6 +45,7 @@ export async function installMock(page: Page, opts: MockOptions = {}): Promise<v
       'jpeg.quality': '80',
       'cache.max_mb': '100',
       'cache.purge_on_exit': '1',
+      'log.enabled': '0',
       'slideshow.sec': '3',
     };
     const state = {
@@ -92,6 +93,7 @@ export async function installMock(page: Page, opts: MockOptions = {}): Promise<v
       CopyPath: (p: string) => { state.clipboard = p; return call('CopyPath', [p]); },
       CopyText: (t: string) => { state.clipboard = t; return call('CopyText', [t]); },
       DeleteFile: (p: string) => { state.deleteFile(p); return call('DeleteFile', [p]); },
+      ExportDiagnostics: () => call('ExportDiagnostics', [], 'C:\\photos\\HEICLens-diagnostics.txt'),
       FindLiveVideo: (p: string) => call('FindLiveVideo', [p], state.live[p] ?? ''),
       GetExif: (p: string) => call('GetExif', [p], {
         Geometry: '1280x800',

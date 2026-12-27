@@ -32,13 +32,13 @@ test('settings dialog does not accumulate handlers', async ({ page }) => {
   await page.locator('#settingsDlg input[name="quality"]').fill('75');
   await page.click('#settingsDlg button[type="submit"]');
   await expect(page.locator('#settingsDlg')).not.toBeVisible();
-  expect((await callsOf(page, 'SetSettingValue')).length).toBe(4);
+  expect((await callsOf(page, 'SetSettingValue')).length).toBe(5);
 
   await page.click('#settingsBtn');
   await page.click('#settingsDlg button[type="submit"]');
   await expect(page.locator('#settingsDlg')).not.toBeVisible();
-  expect((await callsOf(page, 'SetSettingValue')).length).toBe(8);
-  expect((await callsOf(page, 'SetSettingValue')).at(-4)?.[0]).toBe('jpeg.quality');
+  expect((await callsOf(page, 'SetSettingValue')).length).toBe(10);
+  expect((await callsOf(page, 'SetSettingValue')).at(-5)?.[0]).toBe('jpeg.quality');
 });
 
 test('EXIF panel: localized formatting, main-only filter, copy and Live Photo', async ({ page }) => {
@@ -130,6 +130,17 @@ test('frames, filter/sort and recents/favorites', async ({ page }) => {
   await page.locator('#recentList .recent-star').first().click();
   await expect(page.locator('#favList .recent-star.active')).toHaveCount(1);
   await page.click('#recentClose');
+});
+
+test('diagnostics export from About dialog', async ({ page }) => {
+  await page.click('#aboutBtn');
+  await expect(page.locator('#aboutDlg')).toBeVisible();
+  await page.click('#diagBtn');
+  await expect(page.locator('#toast')).toHaveClass(/ok/);
+  await expect(page.locator('#toast')).toHaveClass(/show/);
+  await expect(page.locator('#toast')).toContainText('HEICLens-diagnostics.txt');
+  expect(await callsOf(page, 'ExportDiagnostics')).toHaveLength(1);
+  await page.click('#aboutClose');
 });
 
 test('broken preview falls back to full image', async ({ page }) => {
