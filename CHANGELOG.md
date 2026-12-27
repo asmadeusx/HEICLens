@@ -2,6 +2,33 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/), версии — [SemVer](https://semver.org/).
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- Превью-кадр до 2560px для быстрого показа; полноразмерный JPG догружается при зуме/1:1 (позиция и масштаб сохраняются).
+- Просмотр многокадровых контейнеров: кнопки под фото, `PageUp`/`PageDown` и `[`/`]`; кэш и экспорт учитывают номер кадра.
+- Контекстное меню по правому клику: «Сохранить как JPG», «Скопировать путь», «Показать в проводнике».
+- EXIF-панель: локализованные подписи, форматирование (диафрагма, выдержка, ФР, dpi, ориентация, ColorSpace, дата), LRU-кэш EXIF и числа кадров.
+- `Health()` — проверка кэша/движка и наличия HEIC-делегата при старте с локализованной ошибкой.
+- Миграции схемы SQLite через `PRAGMA user_version` и индексы LRU.
+- Новые методы: `GetPreview`, `GetPreviewPrefetch`, `ConvertFrame`, `magick.Preview`, `CopyPath`, `OpenInExplorer`, `GetFileStamp`.
+
+### Changed
+- Изображения и миниатюры отдаются локальными URL `/__img/...` через asset handler вместо base64 data-URL (меньше памяти и IPC).
+- Лента миниатюр загружается лениво по видимости (`IntersectionObserver`, 2 воркера, лёгкие слоты вместо всех `<img>` сразу).
+- `OpenWithSystem` переведён на `ShellExecuteW` с проверкой расширения `.mov/.mp4`; поиск Live Photo не зависит от регистра, MOV предпочтительнее MP4.
+- `cacheName` — SHA-256 (32 hex), `last_used_at` в наносекундах, `Purge`/`PurgeAll` удаляют файлы параллельно; превью учитываются в кэше/TTL/лимите.
+- Multi-drop выбирает первый подходящий файл/папку, а не безусловно первый путь.
+- Дефолт качества JPEG приведён к 80 в `magick.Convert` и HTML-форме настроек.
+
+### Fixed
+- Устранена гонка EXIF-панели с определением Live Photo; обновление EXIF дебаунсится и отменяется при закрытии.
+- Ошибки окружения/проводника/открытия локализуются (`magickNoHEIC`, `openFailed`, `dirListFailed`, `copyFailed`, `explorerFailed`); `ListDir` не маскирует ошибку под `fileNotFound`; убрано dev-упоминание из текста таймаута.
+- Очистка кэша учитывает `_preview.jpg` и старые temp-файлы `prev-*`.
+
+### Tests
+- `TestFindLiveVideoCaseAndPreference`, `TestOpenWithSystemValidation`, `TestCopyPathAndExplorerValidation`, `TestMetaCacheStampAndEviction`, `TestAssetHandler` (включая preview и защиту от path traversal), проверки миграций и очистки кэша.
+
 ## [1.1.0] - 2026-12-27
 
 ### Added
