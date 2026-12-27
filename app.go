@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -806,8 +806,8 @@ func (a *App) trimCache() {
 }
 
 func cacheName(path string, fi os.FileInfo) string {
-	h := sha1.Sum(fmt.Appendf(nil, "%s|%d|%d", path, fi.ModTime().UnixNano(), fi.Size()))
-	return hex.EncodeToString(h[:8])
+	h := sha256.Sum256(fmt.Appendf(nil, "%s|%d|%d", path, fi.ModTime().UnixNano(), fi.Size()))
+	return hex.EncodeToString(h[:16])
 }
 
 func (a *App) jpegQuality() int {

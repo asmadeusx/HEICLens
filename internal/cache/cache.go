@@ -3,17 +3,21 @@ package cache
 
 import (
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
 )
 
-var schema = []string{
-	`CREATE TABLE IF NOT EXISTS cache (
+// migrations[i] переводит схему с версии i на i+1 (PRAGMA user_version).
+var migrations = [][]string{
+	{
+		`CREATE TABLE IF NOT EXISTS cache (
 	id           INTEGER PRIMARY KEY AUTOINCREMENT,
 	src_path     TEXT    NOT NULL,
 	src_mtime    INTEGER NOT NULL,
@@ -23,16 +27,46 @@ var schema = []string{
 	last_used_at INTEGER NOT NULL,
 	UNIQUE (src_path, src_mtime, src_size)
 );`,
-	`CREATE TABLE IF NOT EXISTS settings (
+		`CREATE TABLE IF NOT EXISTS settings (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL
 );`,
-	`CREATE TABLE IF NOT EXISTS thumbs (
+		`CREATE TABLE IF NOT EXISTS thumbs (
 	path         TEXT PRIMARY KEY,
 	size         INTEGER NOT NULL,
 	created_at   INTEGER NOT NULL,
 	last_used_at INTEGER NOT NULL
 );`,
+		`CREATE INDEX IF NOT EXISTS idx_cache_last_used ON cache(last_used_at);`,
+		`CREATE INDEX IF NOT EXISTS idx_thumbs_last_used ON thumbs(last_used_at);`,
+	},
+}
+
+func migrate(db *sql.DB) error {
+	var v int
+	if err := db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
+		return err
+	}
+	for i := v; i < len(migrations); i++ {
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		for _, stmt := range migrations[i] {
+			if _, err := tx.Exec(stmt); err != nil {
+				_ = tx.Rollback()
+				return err
+			}
+		}
+		if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, i+1)); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type Store struct {
@@ -64,11 +98,9 @@ func Open(baseDir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	for _, stmt := range schema {
-		if _, err := db.Exec(stmt); err != nil {
-			db.Close()
-			return nil, err
-		}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, err
 	}
 	s := &Store{db: db, dir: dir}
 	s.cleanup()
@@ -117,7 +149,7 @@ func (s *Store) cleanup() {
 			// старые миниатюры до появления таблицы thumbs — берём на учёт
 			_, _ = s.db.Exec(
 				`INSERT OR IGNORE INTO thumbs (path, size, created_at, last_used_at) VALUES (?,?,?,?)`,
-				full, fi.Size(), fi.ModTime().Unix(), fi.ModTime().Unix(),
+				full, fi.Size(), fi.ModTime().UnixNano(), fi.ModTime().UnixNano(),
 			)
 			continue
 		}
@@ -163,7 +195,7 @@ func (s *Store) RegisterThumb(path string) error {
 	if err != nil || fi.IsDir() {
 		return nil
 	}
-	now := time.Now().Unix()
+	now := time.Now().UnixNano()
 	_, err = s.db.Exec(
 		`INSERT INTO thumbs (path, size, created_at, last_used_at) VALUES (?, ?, ?, ?)
 		 ON CONFLICT (path) DO UPDATE SET size=excluded.size, last_used_at=excluded.last_used_at`,
@@ -192,13 +224,13 @@ func (s *Store) Get(src string, mtime time.Time, size int64) (string, bool, erro
 		_, _ = s.db.Exec(`DELETE FROM cache WHERE out_path=?`, out)
 		return "", false, nil
 	}
-	_, _ = s.db.Exec(`UPDATE cache SET last_used_at=? WHERE out_path=?`, time.Now().Unix(), out)
+	_, _ = s.db.Exec(`UPDATE cache SET last_used_at=? WHERE out_path=?`, time.Now().UnixNano(), out)
 	return out, true, nil
 }
 
 // Put фиксирует успешную конвертацию.
 func (s *Store) Put(src, out string, mtime time.Time, size int64) error {
-	now := time.Now().Unix()
+	now := time.Now().UnixNano()
 	_, err := s.db.Exec(
 		`INSERT INTO cache (src_path, src_mtime, src_size, out_path, created_at, last_used_at)
 		 VALUES (?, ?, ?, ?, ?, ?)
@@ -212,7 +244,7 @@ func (s *Store) Put(src, out string, mtime time.Time, size int64) error {
 // Purge удаляет записи (JPG и миниатюры), не затронутые дольше olderThan,
 // вместе с их файлами. Отрицательная длительность (например -time.Hour) чистит всё.
 func (s *Store) Purge(olderThan time.Duration) (int, error) {
-	cutoff := time.Now().Add(-olderThan).Unix()
+	cutoff := time.Now().Add(-olderThan).UnixNano()
 	var files []string
 	rows, err := s.db.Query(`SELECT out_path FROM cache WHERE last_used_at < ?`, cutoff)
 	if err != nil {
@@ -250,9 +282,7 @@ func (s *Store) Purge(olderThan time.Duration) (int, error) {
 	}
 	trows.Close()
 
-	for _, p := range files {
-		_ = os.Remove(p)
-	}
+	removeFilesParallel(files)
 	res, err := s.db.Exec(`DELETE FROM cache WHERE last_used_at < ?`, cutoff)
 	if err != nil {
 		return 0, err
@@ -337,15 +367,41 @@ func (s *Store) PurgeAll() (int, error) {
 	}
 	rows.Close()
 
-	for _, p := range files {
-		_ = os.Remove(p)
-	}
+	removeFilesParallel(files)
 	res, err := s.db.Exec(`DELETE FROM cache`)
 	if err != nil {
 		return 0, err
 	}
 	n, _ := res.RowsAffected()
 	return int(n), nil
+}
+
+// removeFilesParallel удаляет файлы небольшим пулом воркеров, чтобы закрытие
+// окна с большим кэшем не перебирало файлы последовательно.
+func removeFilesParallel(files []string) {
+	if len(files) == 0 {
+		return
+	}
+	workers := 8
+	if len(files) < workers {
+		workers = len(files)
+	}
+	jobs := make(chan string)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer wg.Done()
+			for p := range jobs {
+				_ = os.Remove(p)
+			}
+		}()
+	}
+	for _, p := range files {
+		jobs <- p
+	}
+	close(jobs)
+	wg.Wait()
 }
 
 // TrimToBytes удаляет наименее использованные JPG и миниатюры, пока суммарный

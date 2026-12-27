@@ -154,6 +154,35 @@ func TestTrimToBytes(t *testing.T) {
 	}
 }
 
+func TestSchemaVersionAndReopen(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != len(migrations) {
+		t.Fatalf("user_version=%d err=%v want %d", v, err, len(migrations))
+	}
+	if err := s.SetSetting("k", "v"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	got, ok, err := s2.GetSetting("k")
+	if err != nil || !ok || got != "v" {
+		t.Fatalf("reopen: got=%q ok=%v err=%v", got, ok, err)
+	}
+	if err := s2.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v != len(migrations) {
+		t.Fatalf("reopen user_version=%d err=%v", v, err)
+	}
+}
+
 func TestTrimIncludesThumbs(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)
@@ -177,7 +206,7 @@ func TestTrimIncludesThumbs(t *testing.T) {
 	if err := s.RegisterThumb(thumb); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`UPDATE thumbs SET last_used_at = last_used_at - 100 WHERE path = ?`, thumb); err != nil {
+	if _, err := s.db.Exec(`UPDATE thumbs SET last_used_at = last_used_at - 1000000000 WHERE path = ?`, thumb); err != nil {
 		t.Fatal(err)
 	}
 	n, err := s.TrimToBytes(1200)
