@@ -1422,10 +1422,18 @@ let mode: 'fit' | 'custom' = 'fit';
 let raf = 0;
 
 function applyTransform() {
+  if (!imgW || !imgH) return;
   const r = stage.getBoundingClientRect();
-  const tx = (r.width - imgW * scale) / 2 + panX;
-  const ty = (r.height - imgH * scale) / 2 + panY;
-  viewer.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+  const w = imgW * scale;
+  const h = imgH * scale;
+  const tx = (r.width - w) / 2 + panX;
+  const ty = (r.height - h) / 2 + panY;
+  // Меняем layout-размер вместо CSS transform: иначе WebView2/Chromium при
+  // дробном масштабе разбивает большой <img> на смещённые GPU-тайлы.
+  viewer.style.left = `${tx}px`;
+  viewer.style.top = `${ty}px`;
+  viewer.style.width = `${w}px`;
+  viewer.style.height = `${h}px`;
   stage.classList.toggle('zoomed', scale > fitScale + 1e-6);
   const badge = $('zoomBadge');
   if (mode === 'fit') badge.classList.add('hidden');

@@ -201,6 +201,40 @@ test('theme toggle switches and persists light/dark', async ({ page }) => {
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
+test('zoom resizes viewer layout instead of CSS-transforming a huge layer', async ({ page }) => {
+  await page.click('#openBtn');
+  await expect(page.locator('#viewer')).toHaveClass(/loaded/);
+  const readViewer = () => page.locator('#viewer').evaluate(el => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return {
+      width: r.width,
+      height: r.height,
+      left: r.left,
+      top: r.top,
+      transform: cs.transform,
+      styleWidth: (el as HTMLElement).style.width,
+      styleHeight: (el as HTMLElement).style.height,
+    };
+  });
+  const before = await readViewer();
+  expect(before.transform).toBe('none');
+  expect(before.styleWidth).toMatch(/px$/);
+  expect(before.styleHeight).toMatch(/px$/);
+  expect(before.width).toBeGreaterThan(0);
+
+  const stage = await page.locator('#stage').boundingBox();
+  expect(stage).not.toBeNull();
+  await page.mouse.move(stage!.x + stage!.width / 2, stage!.y + stage!.height / 2);
+  await page.mouse.wheel(0, -700);
+  await expect.poll(async () => (await readViewer()).width).toBeGreaterThan(before.width * 1.5);
+  const after = await readViewer();
+  expect(after.transform).toBe('none');
+  expect(after.height).toBeGreaterThan(before.height * 1.5);
+  expect(after.styleWidth).toMatch(/px$/);
+  await expect(page.locator('#zoomBadge')).not.toHaveClass(/hidden/);
+});
+
 test('folder watcher event and F5 refresh update list', async ({ page }) => {
   await page.click('#openBtn');
   await expect(page.locator('#viewer')).toHaveClass(/loaded/);
