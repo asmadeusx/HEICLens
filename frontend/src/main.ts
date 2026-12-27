@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir } from '../wailsjs/go/main/App';
 import { OnFileDrop } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -187,27 +187,34 @@ async function loadItems(path: string): Promise<void> {
 // --- кэш изображений (LRU на 8) ---
 const imgCache = new Map<string, string>();
 const imgPending = new Map<string, Promise<string>>();
-function getImage(path: string): Promise<string> {
+function getImage(path: string, background = false): Promise<string> {
   const hit = imgCache.get(path);
   if (hit) return Promise.resolve(hit);
-  let p = imgPending.get(path);
-  if (!p) {
-    p = GetImage(path)
-      .then(url => {
-        imgCache.set(path, url);
-        if (imgCache.size > 8) {
-          const oldest = imgCache.keys().next().value;
-          if (oldest !== undefined) imgCache.delete(oldest);
-        }
-        return url;
-      })
-      .finally(() => imgPending.delete(path));
-    imgPending.set(path, p);
+  const pending = imgPending.get(path);
+  if (pending) {
+    if (background) return pending;
+    // Фоновый prefetch мог быть отменён/пропущен — повторяем как foreground.
+    return pending.catch(() => getImage(path, false));
   }
+  const req = background ? GetImagePrefetch(path) : GetImage(path);
+  let p: Promise<string>;
+  p = req
+    .then(url => {
+      imgCache.set(path, url);
+      if (imgCache.size > 8) {
+        const oldest = imgCache.keys().next().value;
+        if (oldest !== undefined) imgCache.delete(oldest);
+      }
+      return url;
+    })
+    .finally(() => {
+      if (imgPending.get(path) === p) imgPending.delete(path);
+    });
+  imgPending.set(path, p);
   return p;
 }
 function warm(path: string | undefined) {
-  if (path) void getImage(path).catch(() => {});
+  if (path) void getImage(path, true).catch(() => {});
 }
 
 // --- метаданные (debounce) ---

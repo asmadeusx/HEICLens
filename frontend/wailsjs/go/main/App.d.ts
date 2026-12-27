@@ -12,6 +12,8 @@ export function GetFrameCount(arg1:string):Promise<number>;
 
 export function GetImage(arg1:string):Promise<string>;
 
+export function GetImagePrefetch(arg1:string):Promise<string>;
+
 export function GetThumb(arg1:string):Promise<string>;
 
 export function GetVersion():Promise<main.VersionInfo>;

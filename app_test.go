@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestValidateSettingValue(t *testing.T) {
 	ok := []struct {
@@ -35,4 +38,54 @@ func TestValidateSettingValue(t *testing.T) {
 			t.Fatalf("validateSettingValue(%q, %q) expected error", tc.key, tc.in)
 		}
 	}
+}
+
+func TestConversionGateForegroundBeatsBackground(t *testing.T) {
+	g := newConversionGate()
+	if !g.acquireBG() {
+		t.Fatal("expected first bg slot")
+	}
+	bgResult := make(chan bool, 1)
+	go func() { bgResult <- g.acquireBG() }()
+	g.acquireFG()
+	select {
+	case ok := <-bgResult:
+		if ok {
+			t.Fatal("queued background must be canceled by foreground")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("background acquire did not return after foreground started")
+	}
+	g.releaseFG()
+	g.releaseBG()
+
+	g.acquireFG()
+	if g.acquireBG() {
+		t.Fatal("background must be skipped while foreground is active")
+	}
+	g.releaseFG()
+}
+
+func TestConversionGateForegroundWaitQueue(t *testing.T) {
+	g := newConversionGate()
+	g.acquireFG()
+	g.acquireFG()
+	third := make(chan struct{})
+	go func() {
+		g.acquireFG()
+		close(third)
+	}()
+	select {
+	case <-third:
+		t.Fatal("third foreground request must wait for a slot")
+	case <-time.After(20 * time.Millisecond):
+	}
+	g.releaseFG()
+	select {
+	case <-third:
+	case <-time.After(time.Second):
+		t.Fatal("third foreground request was not woken")
+	}
+	g.releaseFG()
+	g.releaseFG()
 }

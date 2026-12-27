@@ -1,7 +1,6 @@
 export namespace main {
 	
 	export class OpenResult {
-	    imageUrl: string;
 	    name: string;
 	    prev: string;
 	    next: string;
@@ -14,7 +13,6 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.imageUrl = source["imageUrl"];
 	        this.name = source["name"];
 	        this.prev = source["prev"];
 	        this.next = source["next"];

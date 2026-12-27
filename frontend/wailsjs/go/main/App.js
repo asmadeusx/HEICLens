@@ -22,6 +22,10 @@ export function GetImage(arg1) {
   return window['go']['main']['App']['GetImage'](arg1);
 }
 
+export function GetImagePrefetch(arg1) {
+  return window['go']['main']['App']['GetImagePrefetch'](arg1);
+}
+
 export function GetThumb(arg1) {
   return window['go']['main']['App']['GetThumb'](arg1);
 }

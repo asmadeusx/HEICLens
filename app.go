@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -31,18 +32,38 @@ type appError struct {
 
 func (e *appError) Error() string { return e.Code + ": " + e.Detail }
 
+type convertCall struct {
+	done chan struct{}
+	out  string
+	err  error
+}
+
+type thumbCall struct {
+	done chan struct{}
+	err  error
+}
+
 type App struct {
 	ctx                        context.Context
 	store                      *cache.Store
 	startErr                   error
 	mu                         sync.Mutex
-	inflight                   map[string]chan struct{}
+	inflight                   map[string]*convertCall
+	thumbMu                    sync.Mutex
+	thumbInflight              map[string]*thumbCall
+	gate                       *conversionGate
 	geomMu                     sync.Mutex
 	geomW, geomH, geomX, geomY int // кэш геометрии: beforeClose не имеет права звать runtime
 }
 
+var errPrefetchCanceled = errors.New("prefetch canceled")
+
 func NewApp(baseDir string) *App {
-	a := &App{inflight: make(map[string]chan struct{})}
+	a := &App{
+		inflight:      make(map[string]*convertCall),
+		thumbInflight: make(map[string]*thumbCall),
+		gate:          newConversionGate(),
+	}
 	s, err := cache.Open(baseDir)
 	if err != nil {
 		a.startErr = err
@@ -269,7 +290,7 @@ func (a *App) SaveJPG(path string) (string, error) {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
 
-	out, err := a.ensureConverted(path, fi)
+	out, err := a.ensureConverted(path, fi, false)
 	if err != nil {
 		return "", err
 	}
@@ -378,14 +399,15 @@ func parseSemver(v string) [3]int {
 }
 
 type OpenResult struct {
-	ImageURL string `json:"imageUrl"`
-	Name     string `json:"name"`
-	Prev     string `json:"prev"`
-	Next     string `json:"next"`
-	Index    int    `json:"index"`
-	Total    int    `json:"total"`
+	Name  string `json:"name"`
+	Prev  string `json:"prev"`
+	Next  string `json:"next"`
+	Index int    `json:"index"`
+	Total int    `json:"total"`
 }
 
+// OpenHEIC возвращает метаданные навигации и запоминает последнюю папку.
+// Конвертация выполняется отдельно через GetImage/GetImagePrefetch.
 func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 	if a.startErr != nil {
 		return nil, &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
@@ -393,9 +415,6 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 	fi, err := os.Stat(path)
 	if err != nil || fi.IsDir() {
 		return nil, &appError{Code: "fileNotFound", Detail: path}
-	}
-	if _, err := a.ensureConverted(path, fi); err != nil {
-		return nil, err
 	}
 	res := &OpenResult{
 		Name:  fi.Name(),
@@ -405,13 +424,20 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 		res.Prev, res.Next, res.Index, res.Total = gallery.Nav(items, path)
 	}
 	_ = a.store.SetSetting("last.path", path)
-	a.prefetch(res.Prev, res.Next)
 	return res, nil
 }
 
-// GetImage возвращает data-URL сконвертированного файла БЕЗ побочных эффектов
-// (не пишет настройки, не запускает prefetch) — для фронтенд-кэша изображений.
+// GetImage возвращает data-URL сконвертированного файла (foreground-приоритет).
 func (a *App) GetImage(path string) (string, error) {
+	return a.imageData(path, false)
+}
+
+// GetImagePrefetch — фоновый prefetch для соседей: не конкурирует с текущим кадром.
+func (a *App) GetImagePrefetch(path string) (string, error) {
+	return a.imageData(path, true)
+}
+
+func (a *App) imageData(path string, background bool) (string, error) {
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
@@ -419,7 +445,7 @@ func (a *App) GetImage(path string) (string, error) {
 	if err != nil || fi.IsDir() {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
-	out, err := a.ensureConverted(path, fi)
+	out, err := a.ensureConverted(path, fi, background)
 	if err != nil {
 		return "", err
 	}
@@ -440,12 +466,8 @@ func (a *App) GetThumb(path string) (string, error) {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
 	tp := filepath.Join(a.store.Dir(), cacheName(path, fi)+"_thumb.jpg")
-	if fi2, err := os.Stat(tp); err != nil || fi2.IsDir() || fi2.Size() == 0 {
-		mp, err := magick.Find()
-		if err != nil {
-			return "", err
-		}
-		if err := magick.Thumb(mp, path, tp); err != nil {
+	if !fileNonEmpty(tp) {
+		if err := a.ensureThumb(path, tp); err != nil {
 			return "", err
 		}
 	}
@@ -454,6 +476,68 @@ func (a *App) GetThumb(path string) (string, error) {
 		return "", &appError{Code: "convertFailed", Detail: err.Error()}
 	}
 	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data), nil
+}
+
+func fileNonEmpty(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && !fi.IsDir() && fi.Size() > 0
+}
+
+// ensureThumb — single-flight + атомарная запись миниатюры (temp → rename).
+func (a *App) ensureThumb(src, dst string) error {
+	for {
+		if fileNonEmpty(dst) {
+			return nil
+		}
+		a.thumbMu.Lock()
+		if call, busy := a.thumbInflight[dst]; busy {
+			a.thumbMu.Unlock()
+			<-call.done
+			if call.err != nil {
+				return call.err
+			}
+			continue
+		}
+		call := &thumbCall{done: make(chan struct{})}
+		a.thumbInflight[dst] = call
+		a.thumbMu.Unlock()
+
+		err := a.generateThumb(src, dst)
+		a.thumbMu.Lock()
+		call.err = err
+		delete(a.thumbInflight, dst)
+		a.thumbMu.Unlock()
+		close(call.done)
+		return err
+	}
+}
+
+func (a *App) generateThumb(src, dst string) error {
+	a.gate.acquireThumb()
+	defer a.gate.releaseThumb()
+
+	mp, err := magick.Find()
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(a.store.Dir(), "thumb-*.jpg")
+	if err != nil {
+		return &appError{Code: "cacheFailed", Detail: err.Error()}
+	}
+	tmp := f.Name()
+	_ = f.Close()
+	if err := magick.Thumb(mp, src, tmp); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		_ = os.Remove(tmp)
+		if fileNonEmpty(dst) {
+			return nil // другой экземпляр уже записал миниатюру
+		}
+		return &appError{Code: "cacheFailed", Detail: err.Error()}
+	}
+	return nil
 }
 
 // GetExif возвращает EXIF-свойства файла для панели сведений.
@@ -526,60 +610,82 @@ func (a *App) IsDir(path string) bool {
 	return err == nil && fi.IsDir()
 }
 
-// ensureConverted — single-flight конвертация: параллельные запросы одного файла
-// (открытие + prefetch) ждут одну конвертацию, а не плодят процессы magick.
-func (a *App) ensureConverted(path string, fi os.FileInfo) (string, error) {
-	if out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size()); err == nil && hit {
-		return out, nil
-	}
-	a.mu.Lock()
-	if ch, busy := a.inflight[path]; busy {
-		a.mu.Unlock()
-		<-ch
+// ensureConverted — single-flight конвертация с ограниченным параллелизмом:
+// параллельные запросы одного файла ждут одну конвертацию, foreground-приоритет
+// и фоновая запись через временный файл (temp → rename).
+func (a *App) ensureConverted(path string, fi os.FileInfo, background bool) (string, error) {
+	for {
 		if out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size()); err == nil && hit {
 			return out, nil
 		}
-		return "", &appError{Code: "convertFailed", Detail: path}
-	}
-	ch := make(chan struct{})
-	a.inflight[path] = ch
-	a.mu.Unlock()
-	defer func() {
 		a.mu.Lock()
+		if call, busy := a.inflight[path]; busy {
+			a.mu.Unlock()
+			<-call.done
+			if call.err == nil {
+				if call.out != "" {
+					return call.out, nil
+				}
+				continue
+			}
+			if !background && errors.Is(call.err, errPrefetchCanceled) {
+				continue // фоновый лидер отменён — foreground повторяет с приоритетом
+			}
+			return "", call.err
+		}
+		call := &convertCall{done: make(chan struct{})}
+		a.inflight[path] = call
+		a.mu.Unlock()
+
+		out, err := a.runConversion(path, fi, background)
+		a.mu.Lock()
+		call.out, call.err = out, err
 		delete(a.inflight, path)
 		a.mu.Unlock()
-		close(ch)
-	}()
+		close(call.done)
+		return out, err
+	}
+}
+
+func (a *App) runConversion(path string, fi os.FileInfo, background bool) (string, error) {
+	if background {
+		if !a.gate.acquireBG() {
+			return "", errPrefetchCanceled
+		}
+		defer a.gate.releaseBG()
+	} else {
+		a.gate.acquireFG()
+		defer a.gate.releaseFG()
+	}
+	// Пока ждали слот, файл мог сконвертировать другой запрос/экземпляр.
+	if out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size()); err == nil && hit {
+		return out, nil
+	}
 
 	mp, err := magick.Find()
 	if err != nil {
 		return "", err
 	}
 	out := filepath.Join(a.store.Dir(), cacheName(path, fi)+".jpg")
-	if err := magick.Convert(mp, path, out, a.jpegQuality()); err != nil {
-		_ = os.Remove(out)
+	f, err := os.CreateTemp(a.store.Dir(), "conv-*.jpg")
+	if err != nil {
+		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
+	}
+	tmp := f.Name()
+	_ = f.Close()
+	if err := magick.Convert(mp, path, tmp, a.jpegQuality()); err != nil {
+		_ = os.Remove(tmp)
 		return "", err
 	}
+	if err := os.Rename(tmp, out); err != nil {
+		_ = os.Remove(tmp)
+		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
+	}
 	if err := a.store.Put(path, out, fi.ModTime(), fi.Size()); err != nil {
+		_ = os.Remove(out)
 		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
 	}
 	return out, nil
-}
-
-// prefetch греет кэш соседей в фоне — стрелки становятся мгновенными.
-func (a *App) prefetch(paths ...string) {
-	for _, p := range paths {
-		if p == "" {
-			continue
-		}
-		go func(p string) {
-			fi, err := os.Stat(p)
-			if err != nil || fi.IsDir() {
-				return
-			}
-			_, _ = a.ensureConverted(p, fi)
-		}(p)
-	}
 }
 
 func cacheName(path string, fi os.FileInfo) string {
