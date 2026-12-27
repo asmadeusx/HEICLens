@@ -258,6 +258,7 @@ main.dropzone.hover {
   z-index: 2;
   background: var(--scrim);
   box-shadow: var(--shadow);
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .zoom-btn {
   padding: 4px 12px;
@@ -288,6 +289,13 @@ main.dropzone.hover {
   pointer-events: none;
 }
 #viewerNav { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+#counter, .frame-counter, .zoom-badge, .thumb-progress { font-variant-numeric: tabular-nums; }
+#counter {
+  max-width: min(46vw, 380px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .mini-select {
   padding: 5px 8px;
   border-radius: 9px;
@@ -298,6 +306,7 @@ main.dropzone.hover {
   outline: none;
 }
 .mini-select:focus { border-color: var(--accent-2); box-shadow: 0 0 12px var(--glow-2); }
+.mini-select { transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease; }
 .recent-sub { margin: 10px 0 6px; color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; }
 .recent-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; margin-bottom: 10px; }
 .recent-row { display: flex; gap: 6px; align-items: center; }
@@ -339,6 +348,7 @@ footer {
   gap: 8px;
   justify-content: center;
   background: var(--bg-soft);
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
 }
 footer a { color: var(--muted); text-decoration: none; transition: color 0.2s; }
 footer a:hover { color: var(--accent-2); }
@@ -353,6 +363,7 @@ dialog {
   width: calc(100% - 32px);
   background: var(--panel-bg);
   box-shadow: var(--shadow), 0 0 60px var(--glow-2);
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 dialog[open] { animation: dialog-in 0.28s var(--ease); }
 dialog::backdrop {
@@ -405,6 +416,7 @@ dialog pre {
   background: var(--panel-bg);
   box-shadow: var(--shadow), 0 0 34px var(--glow);
   animation: ctx-in 0.18s var(--ease);
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 @keyframes ctx-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
 .ctx-menu button {
@@ -457,6 +469,7 @@ dialog pre {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
 }
 .toast.ok .toast-pill {
   border-color: var(--accent-2);
@@ -521,6 +534,7 @@ dialog#settingsDlg .dlg-actions { margin-top: 8px; }
   background: var(--bg-glass);
   backdrop-filter: blur(14px) saturate(135%);
   -webkit-backdrop-filter: blur(14px) saturate(135%);
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .filmstrip::-webkit-scrollbar { height: 8px; }
 .filmstrip::-webkit-scrollbar-track { background: transparent; }
@@ -536,7 +550,7 @@ dialog#settingsDlg .dlg-actions { margin-top: 8px; }
   opacity: 0.55;
   background: var(--bg-soft);
   overflow: hidden;
-  transition: transform 0.22s var(--ease), opacity 0.22s, border-color 0.22s, box-shadow 0.25s var(--ease);
+  transition: transform 0.22s var(--ease), opacity 0.22s, border-color 0.22s, box-shadow 0.25s var(--ease), background-color 0.25s ease;
 }
 .thumb[data-state="queued"], .thumb[data-state="loading"] {
   background: linear-gradient(100deg, var(--bg-soft) 30%, color-mix(in srgb, var(--accent) 22%, transparent) 50%, var(--bg-soft) 70%);
@@ -601,7 +615,7 @@ dialog#settingsDlg .dlg-actions { margin-top: 8px; }
   transform: translateX(105%);
   opacity: 0;
   pointer-events: none;
-  transition: transform 0.32s var(--ease), opacity 0.28s ease;
+  transition: transform 0.32s var(--ease), opacity 0.28s ease, background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .exif-panel.open {
   transform: none;
@@ -680,6 +694,7 @@ dialog#settingsDlg .dlg-actions { margin-top: 8px; }
 .filmstrip.carousel .thumb {
   transition: transform 0.25s var(--ease), opacity 0.25s ease, border-color 0.22s, box-shadow 0.25s;
   flex-shrink: 0;
+  will-change: transform;
 }
 .filmstrip.carousel .thumb.active { transform: scale(1.35); z-index: 2; }
 .filmstrip.carousel .thumb:not(.active) { transform: scale(0.8); opacity: 0.5; }
@@ -699,6 +714,7 @@ dialog#settingsDlg .dlg-actions { margin-top: 8px; }
   background: var(--scrim);
   box-shadow: var(--shadow);
   animation: fade-in 0.2s ease;
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .frame-counter {
   min-width: 44px;
