@@ -52,6 +52,7 @@ type App struct {
 	thumbMu                    sync.Mutex
 	thumbInflight              map[string]*thumbCall
 	gate                       *conversionGate
+	trimMu                     sync.Mutex
 	geomMu                     sync.Mutex
 	geomW, geomH, geomX, geomY int // кэш геометрии: beforeClose не имеет права звать runtime
 }
@@ -470,6 +471,10 @@ func (a *App) GetThumb(path string) (string, error) {
 		if err := a.ensureThumb(path, tp); err != nil {
 			return "", err
 		}
+		_ = a.store.RegisterThumb(tp)
+		a.trimCache()
+	} else {
+		_ = a.store.RegisterThumb(tp) // touch для LRU
 	}
 	data, err := os.ReadFile(tp)
 	if err != nil {
@@ -685,7 +690,26 @@ func (a *App) runConversion(path string, fi os.FileInfo, background bool) (strin
 		_ = os.Remove(out)
 		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
 	}
+	a.trimCache()
 	return out, nil
+}
+
+// trimCache применяет лимит cache.max_mb сразу после пополнения кэша.
+func (a *App) trimCache() {
+	if a.store == nil {
+		return
+	}
+	v, ok, err := a.store.GetSetting("cache.max_mb")
+	if err != nil || !ok {
+		return
+	}
+	mb, err := strconv.Atoi(v)
+	if err != nil || mb <= 0 {
+		return
+	}
+	a.trimMu.Lock()
+	defer a.trimMu.Unlock()
+	_, _ = a.store.TrimToBytes(int64(mb) << 20)
 }
 
 func cacheName(path string, fi os.FileInfo) string {

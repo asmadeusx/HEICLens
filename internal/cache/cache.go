@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -24,6 +26,12 @@ var schema = []string{
 	`CREATE TABLE IF NOT EXISTS settings (
 	key   TEXT PRIMARY KEY,
 	value TEXT NOT NULL
+);`,
+	`CREATE TABLE IF NOT EXISTS thumbs (
+	path         TEXT PRIMARY KEY,
+	size         INTEGER NOT NULL,
+	created_at   INTEGER NOT NULL,
+	last_used_at INTEGER NOT NULL
 );`,
 }
 
@@ -62,7 +70,106 @@ func Open(baseDir string) (*Store, error) {
 			return nil, err
 		}
 	}
-	return &Store{db: db, dir: dir}, nil
+	s := &Store{db: db, dir: dir}
+	s.cleanup()
+	return s, nil
+}
+
+// cleanup подбирает старые миниатюры в учёт, убирает протухшие temp-файлы,
+// осиротевшие JPG и записи о пропавших файлах. Ошибки best-effort.
+func (s *Store) cleanup() {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return
+	}
+	cached := map[string]struct{}{}
+	if rows, err := s.db.Query(`SELECT out_path FROM cache`); err == nil {
+		for rows.Next() {
+			var p string
+			if rows.Scan(&p) == nil {
+				cached[p] = struct{}{}
+			}
+		}
+		rows.Close()
+	}
+	now := time.Now()
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		full := filepath.Join(s.dir, name)
+		if name == "heiclens.db" || strings.HasPrefix(name, "heiclens.db-") {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		// temp-файлы конвертации/миниатюр (conv-*.jpg, thumb-*.jpg)
+		if strings.HasPrefix(name, "conv-") || strings.HasPrefix(name, "thumb-") {
+			if now.Sub(fi.ModTime()) > time.Hour {
+				_ = os.Remove(full)
+			}
+			continue
+		}
+		if strings.HasSuffix(strings.ToLower(name), "_thumb.jpg") {
+			// старые миниатюры до появления таблицы thumbs — берём на учёт
+			_, _ = s.db.Exec(
+				`INSERT OR IGNORE INTO thumbs (path, size, created_at, last_used_at) VALUES (?,?,?,?)`,
+				full, fi.Size(), fi.ModTime().Unix(), fi.ModTime().Unix(),
+			)
+			continue
+		}
+		if strings.HasSuffix(strings.ToLower(name), ".jpg") {
+			if _, ok := cached[full]; !ok && now.Sub(fi.ModTime()) > time.Hour {
+				_ = os.Remove(full)
+			}
+		}
+	}
+	// Записи о пропавших файлах чистим сразу (курсоры закрываются до DELETE).
+	var deadCache []int64
+	if rows, err := s.db.Query(`SELECT id, out_path FROM cache`); err == nil {
+		for rows.Next() {
+			var id int64
+			var p string
+			if rows.Scan(&id, &p) == nil && !fileExists(p) {
+				deadCache = append(deadCache, id)
+			}
+		}
+		rows.Close()
+		for _, id := range deadCache {
+			_, _ = s.db.Exec(`DELETE FROM cache WHERE id=?`, id)
+		}
+	}
+	var deadThumbs []string
+	if rows, err := s.db.Query(`SELECT path FROM thumbs`); err == nil {
+		for rows.Next() {
+			var p string
+			if rows.Scan(&p) == nil && !fileExists(p) {
+				deadThumbs = append(deadThumbs, p)
+			}
+		}
+		rows.Close()
+		for _, p := range deadThumbs {
+			_, _ = s.db.Exec(`DELETE FROM thumbs WHERE path=?`, p)
+		}
+	}
+}
+
+// RegisterThumb регистрирует/обновляет миниатюру в учёте размера и LRU.
+func (s *Store) RegisterThumb(path string) error {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return nil
+	}
+	now := time.Now().Unix()
+	_, err = s.db.Exec(
+		`INSERT INTO thumbs (path, size, created_at, last_used_at) VALUES (?, ?, ?, ?)
+		 ON CONFLICT (path) DO UPDATE SET size=excluded.size, last_used_at=excluded.last_used_at`,
+		path, fi.Size(), now, now,
+	)
+	return err
 }
 
 // Dir — каталог для сконвертированных файлов.
@@ -102,15 +209,15 @@ func (s *Store) Put(src, out string, mtime time.Time, size int64) error {
 	return err
 }
 
-// Purge удаляет записи, не затронутые дольше olderThan, вместе с их файлами.
-// Отрицательная длительность (например -time.Hour) чистит всё — используется в тестах.
+// Purge удаляет записи (JPG и миниатюры), не затронутые дольше olderThan,
+// вместе с их файлами. Отрицательная длительность (например -time.Hour) чистит всё.
 func (s *Store) Purge(olderThan time.Duration) (int, error) {
 	cutoff := time.Now().Add(-olderThan).Unix()
+	var files []string
 	rows, err := s.db.Query(`SELECT out_path FROM cache WHERE last_used_at < ?`, cutoff)
 	if err != nil {
 		return 0, err
 	}
-	var files []string
 	for rows.Next() {
 		var p string
 		if err := rows.Scan(&p); err != nil {
@@ -119,10 +226,29 @@ func (s *Store) Purge(olderThan time.Duration) (int, error) {
 		}
 		files = append(files, p)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return 0, err
 	}
+	rows.Close()
+
+	trows, err := s.db.Query(`SELECT path FROM thumbs WHERE last_used_at < ?`, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	for trows.Next() {
+		var p string
+		if err := trows.Scan(&p); err != nil {
+			trows.Close()
+			return 0, err
+		}
+		files = append(files, p)
+	}
+	if err := trows.Err(); err != nil {
+		trows.Close()
+		return 0, err
+	}
+	trows.Close()
 
 	for _, p := range files {
 		_ = os.Remove(p)
@@ -132,7 +258,12 @@ func (s *Store) Purge(olderThan time.Duration) (int, error) {
 		return 0, err
 	}
 	n, _ := res.RowsAffected()
-	return int(n), nil
+	tres, err := s.db.Exec(`DELETE FROM thumbs WHERE last_used_at < ?`, cutoff)
+	if err != nil {
+		return int(n), err
+	}
+	tn, _ := tres.RowsAffected()
+	return int(n) + int(tn), nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -183,83 +314,136 @@ func (s *Store) All() (map[string]string, error) {
 	return m, rows.Err()
 }
 
-// PurgeAll удаляет все записи кэша и их файлы.
+// PurgeAll удаляет все сконвертированные JPG и их записи.
+// Миниатюры переживают очистку (лента мгновенна со второй сессии), но остаются
+// под контролем TTL и лимита размера в TrimToBytes/Purge.
 func (s *Store) PurgeAll() (int, error) {
-	rows, err := s.db.Query(`SELECT id, out_path FROM cache`)
+	rows, err := s.db.Query(`SELECT out_path FROM cache`)
 	if err != nil {
 		return 0, err
 	}
-	defer rows.Close()
-	type row struct {
-		id   int64
-		path string
-	}
-	var rs []row
+	var files []string
 	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.id, &r.path); err != nil {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			rows.Close()
 			return 0, err
 		}
-		rs = append(rs, r)
+		files = append(files, p)
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return 0, err
 	}
-	deleted := 0
-	for _, r := range rs {
-		_ = os.Remove(r.path)
-		if _, err := s.db.Exec(`DELETE FROM cache WHERE id = ?`, r.id); err != nil {
-			return deleted, err
-		}
-		deleted++
+	rows.Close()
+
+	for _, p := range files {
+		_ = os.Remove(p)
 	}
-	return deleted, nil
+	res, err := s.db.Exec(`DELETE FROM cache`)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }
 
-// TrimToBytes удаляет наименее использованные записи, пока суммарный размер
-// файлов кэша не станет <= limit. limit <= 0 — не ограничивать.
+// TrimToBytes удаляет наименее использованные JPG и миниатюры, пока суммарный
+// размер файлов кэша не станет <= limit. Новейшая запись сохраняется всегда,
+// даже если она одна превышает лимит. limit <= 0 — не ограничивать.
 func (s *Store) TrimToBytes(limit int64) (int, error) {
 	if limit <= 0 {
 		return 0, nil
 	}
-	rows, err := s.db.Query(`SELECT id, out_path FROM cache ORDER BY last_used_at DESC, id DESC`)
+	type item struct {
+		kind     string // "jpg" | "thumb"
+		id       int64
+		path     string
+		size     int64
+		lastUsed int64
+	}
+	var items []item
+	deleted := 0
+
+	rows, err := s.db.Query(`SELECT id, out_path, last_used_at FROM cache`)
 	if err != nil {
 		return 0, err
 	}
-	defer rows.Close()
-	type row struct {
-		id   int64
-		path string
-	}
-	var keep []row
-	var total int64
+	var cacheRows []item
 	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.id, &r.path); err != nil {
+		var it item
+		it.kind = "jpg"
+		if err := rows.Scan(&it.id, &it.path, &it.lastUsed); err != nil {
+			rows.Close()
 			return 0, err
 		}
-		fi, err := os.Stat(r.path)
-		if err != nil {
-			_ = os.Remove(r.path)
-			_, _ = s.db.Exec(`DELETE FROM cache WHERE id = ?`, r.id)
-			continue
-		}
-		total += fi.Size()
-		keep = append(keep, r)
+		cacheRows = append(cacheRows, it)
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return 0, err
 	}
-	deleted := 0
-	for total > limit && len(keep) > 0 {
-		r := keep[len(keep)-1] // наименее свежий (сортировка DESC)
-		keep = keep[:len(keep)-1]
-		if fi, err := os.Stat(r.path); err == nil {
-			total -= fi.Size()
+	rows.Close()
+
+	trows, err := s.db.Query(`SELECT path, last_used_at FROM thumbs`)
+	if err != nil {
+		return 0, err
+	}
+	var thumbRows []item
+	for trows.Next() {
+		var it item
+		it.kind = "thumb"
+		if err := trows.Scan(&it.path, &it.lastUsed); err != nil {
+			trows.Close()
+			return 0, err
 		}
-		_ = os.Remove(r.path)
-		if _, err := s.db.Exec(`DELETE FROM cache WHERE id = ?`, r.id); err != nil {
-			return deleted, err
+		thumbRows = append(thumbRows, it)
+	}
+	if err := trows.Err(); err != nil {
+		trows.Close()
+		return 0, err
+	}
+	trows.Close()
+
+	// Курсоры закрыты — можно безопасно удалять записи.
+	for _, it := range append(cacheRows, thumbRows...) {
+		fi, err := os.Stat(it.path)
+		if err != nil || fi.IsDir() || fi.Size() == 0 {
+			_ = os.Remove(it.path)
+			if it.kind == "jpg" {
+				_, _ = s.db.Exec(`DELETE FROM cache WHERE id = ?`, it.id)
+			} else {
+				_, _ = s.db.Exec(`DELETE FROM thumbs WHERE path = ?`, it.path)
+			}
+			deleted++
+			continue
+		}
+		it.size = fi.Size()
+		items = append(items, it)
+	}
+	var total int64
+	for _, it := range items {
+		total += it.size
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].lastUsed != items[j].lastUsed {
+			return items[i].lastUsed < items[j].lastUsed
+		}
+		return items[i].path < items[j].path
+	})
+	for total > limit && len(items) > 1 {
+		it := items[0] // наименее свежий
+		items = items[1:]
+		total -= it.size
+		_ = os.Remove(it.path)
+		if it.kind == "jpg" {
+			if _, err := s.db.Exec(`DELETE FROM cache WHERE id = ?`, it.id); err != nil {
+				return deleted, err
+			}
+		} else {
+			if _, err := s.db.Exec(`DELETE FROM thumbs WHERE path = ?`, it.path); err != nil {
+				return deleted, err
+			}
 		}
 		deleted++
 	}

@@ -153,3 +153,156 @@ func TestTrimToBytes(t *testing.T) {
 		t.Fatal("свежий файл должен остаться")
 	}
 }
+
+func TestTrimIncludesThumbs(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	jpg := filepath.Join(s.Dir(), "a.jpg")
+	thumb := filepath.Join(s.Dir(), "a_thumb.jpg")
+	if err := os.WriteFile(jpg, make([]byte, 1000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(thumb, make([]byte, 800), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src, mt, size := write(t, dir, "a.heic", "heic")
+	if err := s.Put(src, jpg, mt, size); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegisterThumb(thumb); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE thumbs SET last_used_at = last_used_at - 100 WHERE path = ?`, thumb); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.TrimToBytes(1200)
+	if err != nil || n != 1 {
+		t.Fatalf("trim: n=%d err=%v", n, err)
+	}
+	if _, err := os.Stat(thumb); !os.IsNotExist(err) {
+		t.Fatal("старая миниатюра должна быть удалена")
+	}
+	if _, err := os.Stat(jpg); err != nil {
+		t.Fatal("свежий jpg должен остаться")
+	}
+}
+
+func TestPurgeRemovesOldThumbs(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	jpg := filepath.Join(s.Dir(), "a.jpg")
+	thumb := filepath.Join(s.Dir(), "a_thumb.jpg")
+	if err := os.WriteFile(jpg, []byte("jpg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(thumb, []byte("thumb"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src, mt, size := write(t, dir, "a.heic", "heic")
+	if err := s.Put(src, jpg, mt, size); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegisterThumb(thumb); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.Purge(-time.Hour)
+	if err != nil || n != 2 {
+		t.Fatalf("purge: n=%d err=%v", n, err)
+	}
+	for _, p := range []string{jpg, thumb} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("файл должен быть удалён: %s", p)
+		}
+	}
+}
+
+func TestPurgeAllKeepsThumbs(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	jpg := filepath.Join(s.Dir(), "a.jpg")
+	thumb := filepath.Join(s.Dir(), "a_thumb.jpg")
+	if err := os.WriteFile(jpg, []byte("jpg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(thumb, []byte("thumb"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src, mt, size := write(t, dir, "a.heic", "heic")
+	if err := s.Put(src, jpg, mt, size); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RegisterThumb(thumb); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.PurgeAll()
+	if err != nil || n != 1 {
+		t.Fatalf("purge all: n=%d err=%v", n, err)
+	}
+	if _, err := os.Stat(jpg); !os.IsNotExist(err) {
+		t.Fatal("jpg должен быть удалён")
+	}
+	if _, err := os.Stat(thumb); err != nil {
+		t.Fatal("миниатюра должна пережить PurgeAll")
+	}
+	n, err = s.Purge(-time.Hour)
+	if err != nil || n != 1 {
+		t.Fatalf("purge thumbs: n=%d err=%v", n, err)
+	}
+	if _, err := os.Stat(thumb); !os.IsNotExist(err) {
+		t.Fatal("старая миниатюра должна удаляться Purge")
+	}
+}
+
+func TestCleanupAdoptsLegacyThumbsAndRemovesOldTemps(t *testing.T) {
+	dir := t.TempDir()
+	cacheDir := filepath.Join(dir, ".cache")
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacyThumb := filepath.Join(cacheDir, "deadbeef_thumb.jpg")
+	oldTemp := filepath.Join(cacheDir, "conv-123.jpg")
+	freshTemp := filepath.Join(cacheDir, "thumb-456.jpg")
+	for _, p := range []string{legacyThumb, oldTemp, freshTemp} {
+		if err := os.WriteFile(p, []byte("data"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	_ = os.Chtimes(legacyThumb, old, old)
+	_ = os.Chtimes(oldTemp, old, old)
+
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	if _, err := os.Stat(legacyThumb); err != nil {
+		t.Fatal("старая миниатюра не должна удаляться")
+	}
+	var count int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM thumbs WHERE path = ?`, legacyThumb).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("legacy thumb not adopted: count=%d err=%v", count, err)
+	}
+	if _, err := os.Stat(oldTemp); !os.IsNotExist(err) {
+		t.Fatal("старый temp должен быть удалён")
+	}
+	if _, err := os.Stat(freshTemp); err != nil {
+		t.Fatal("свежий temp трогать нельзя")
+	}
+}
