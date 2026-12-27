@@ -410,6 +410,7 @@ function applyNow(path: string, url: string, stamp: string, frame = 0) {
     frameCount = 1;
     frameLoadSeq++;
   }
+  viewer.classList.remove('loaded');
   viewer.src = url;
   syncFrameNav();
   if (pathChanged) void loadFrameCount(path);
@@ -452,6 +453,7 @@ function resetViewerState() {
   currentPath = null;
   liveVideoPath = null;
   $('liveBadge').classList.add('hidden');
+  viewer.classList.remove('loaded');
   framesPath = '';
   frameCount = 1;
   currentFrame = 0;
@@ -1071,6 +1073,7 @@ function toggleFullscreen() {
 
 new ResizeObserver(computeFit).observe(stage);
 viewer.addEventListener('load', () => {
+  viewer.classList.add('loaded');
   imgW = viewer.naturalWidth;
   imgH = viewer.naturalHeight;
   const swap = pendingFullSwap;

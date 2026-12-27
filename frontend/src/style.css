@@ -1,79 +1,118 @@
 :root, :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0a0e14;
-  --bg-soft: rgba(20, 28, 38, 0.6);
-  --bg-glass: rgba(255, 255, 255, 0.04);
-  --fg: #e8eef4;
-  --muted: #8b98a5;
-  --accent: #5ec878;
-  --accent-2: #38bdf8;
-  --border: rgba(255, 255, 255, 0.08);
-  --error: #ff6b6b;
-  --glow: rgba(94, 200, 120, 0.35);
-  --glow-2: rgba(56, 189, 248, 0.25);
-  --shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  --scrim: rgba(10, 14, 20, 0.72);
-  --panel-bg: rgba(10, 14, 20, 0.93);
+  --bg: #060914;
+  --bg-soft: rgba(17, 27, 56, 0.6);
+  --bg-glass: rgba(18, 29, 60, 0.5);
+  --fg: #eef3ff;
+  --muted: #97a6c8;
+  --accent: #8b5cf6;
+  --accent-2: #22d3ee;
+  --accent-3: #f472b6;
+  --border: rgba(147, 170, 255, 0.16);
+  --error: #fb7185;
+  --glow: rgba(139, 92, 246, 0.4);
+  --glow-2: rgba(34, 211, 238, 0.24);
+  --glow-3: rgba(244, 114, 182, 0.2);
+  --shadow: 0 18px 50px rgba(2, 6, 20, 0.55);
+  --scrim: rgba(6, 9, 20, 0.74);
+  --panel-bg: rgba(8, 12, 28, 0.94);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #eef2f7;
-  --bg-soft: rgba(255, 255, 255, 0.7);
-  --bg-glass: rgba(255, 255, 255, 0.55);
-  --fg: #16202b;
-  --muted: #5a6673;
-  --accent: #1e8e3e;
-  --accent-2: #0284c7;
-  --border: rgba(0, 0, 0, 0.08);
-  --error: #c62828;
-  --glow: rgba(30, 142, 62, 0.25);
-  --glow-2: rgba(2, 132, 199, 0.2);
-  --shadow: 0 8px 32px rgba(31, 45, 61, 0.12);
-  --scrim: rgba(255, 255, 255, 0.8);
-  --panel-bg: rgba(248, 250, 253, 0.95);
+  --bg: #f2f5ff;
+  --bg-soft: rgba(255, 255, 255, 0.72);
+  --bg-glass: rgba(255, 255, 255, 0.62);
+  --fg: #141b31;
+  --muted: #5b6888;
+  --accent: #5b3df5;
+  --accent-2: #0891b2;
+  --accent-3: #db2777;
+  --border: rgba(27, 43, 92, 0.12);
+  --error: #dc2626;
+  --glow: rgba(91, 61, 245, 0.22);
+  --glow-2: rgba(8, 145, 178, 0.18);
+  --glow-3: rgba(219, 39, 119, 0.15);
+  --shadow: 0 16px 44px rgba(40, 55, 110, 0.14);
+  --scrim: rgba(242, 245, 255, 0.82);
+  --panel-bg: rgba(248, 250, 255, 0.95);
 }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
   margin: 0;
-  overflow: hidden; /* окно приложения не скроллится никогда */
-  font-family: system-ui, -apple-system, sans-serif;
+  overflow: hidden;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--fg);
   display: flex;
   flex-direction: column;
   height: 100%;
   background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.35s ease, color 0.25s ease;
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: -10%;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(760px 480px at 8% -8%, var(--glow), transparent 62%),
+    radial-gradient(680px 520px at 100% 0%, var(--glow-2), transparent 58%),
+    radial-gradient(640px 640px at 52% 118%, var(--glow-3), transparent 62%);
+  animation: aurora 24s ease-in-out infinite alternate;
+}
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 64px 64px;
+  opacity: 0.35;
+  mask-image: radial-gradient(720px 480px at 50% 0%, #000 0%, transparent 78%);
+  -webkit-mask-image: radial-gradient(720px 480px at 50% 0%, #000 0%, transparent 78%);
+}
+@keyframes aurora {
+  to { transform: translate3d(-1.6%, 1.2%, 0) scale(1.04); }
 }
 
-/* glassy-поверхность */
-header, footer, dialog, .card {
+/* glass surfaces */
+header, footer, dialog, .card, .toast-pill, .zoom-controls, .frame-nav, .ctx-menu, .exif-panel, .sec {
   background: var(--bg-glass);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
   border: 1px solid var(--border);
 }
-
 header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--border);
+  padding: 11px 18px;
+  border-top: none;
+  border-left: none;
+  border-right: none;
   gap: 16px;
+  background: var(--bg-soft);
 }
 .brand { display: flex; align-items: center; gap: 10px; }
+.brand img { filter: drop-shadow(0 0 12px var(--glow-2)); }
 .brand h1 {
   margin: 0;
   font-size: 1.15rem;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  font-weight: 800;
+  letter-spacing: 0.25px;
+  background: linear-gradient(100deg, var(--accent), var(--accent-2));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
-.header-actions { display: flex; gap: 10px; align-items: center; }
+.header-actions { display: flex; gap: 9px; align-items: center; }
 
 button, .btn {
   cursor: pointer;
@@ -81,19 +120,25 @@ button, .btn {
   color: var(--fg);
   border: 1px solid var(--border);
   padding: 7px 16px;
-  border-radius: 10px;
+  border-radius: 11px;
   font-size: 0.9rem;
-  backdrop-filter: blur(8px);
-  transition: box-shadow 0.2s, border-color 0.2s, transform 0.1s;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform 0.2s var(--ease), box-shadow 0.25s var(--ease), border-color 0.25s, background-color 0.25s, color 0.2s;
 }
 button:hover, .btn:hover {
-  border-color: var(--accent);
-  box-shadow: 0 0 18px var(--glow);
+  border-color: var(--accent-2);
+  box-shadow: 0 6px 22px var(--glow-2);
+  transform: translateY(-1px);
 }
-button:active, .btn:active { transform: translateY(1px); }
+button:active, .btn:active { transform: translateY(0) scale(0.98); }
+button:focus-visible, .btn:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
 .icon-btn { padding: 7px 11px; font-size: 1rem; }
 
-/* переключатель языков-флагов */
+/* language flags */
 .lang-switch {
   display: flex;
   gap: 4px;
@@ -108,38 +153,40 @@ button:active, .btn:active { transform: translateY(1px); }
   background: transparent;
   border-radius: 7px;
   opacity: 0.45;
-  transition: opacity 0.2s, box-shadow 0.2s, background 0.2s;
+  transition: opacity 0.2s, box-shadow 0.2s, background 0.2s, transform 0.2s;
   line-height: 0;
 }
-.flag-btn svg { display: block; border-radius: 3px; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
-.flag-btn:hover { opacity: 0.8; }
+.flag-btn svg { display: block; border-radius: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+.flag-btn:hover { opacity: 0.85; transform: translateY(-1px); }
 .flag-btn.active {
   opacity: 1;
   background: var(--bg-glass);
   box-shadow: 0 0 12px var(--glow);
 }
 
-/* drop-зона */
+/* drop zone */
 main.dropzone {
   flex: 1;
   min-height: 0;
-  padding: 24px;
+  padding: 22px 24px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 14px;
   position: relative;
   border: 2px dashed transparent;
-  transition: border-color 0.2s, background 0.2s;
+  border-radius: 18px;
+  transition: border-color 0.3s var(--ease), background 0.3s var(--ease), box-shadow 0.3s var(--ease);
 }
 main.dropzone.hover {
-  border-color: var(--accent);
+  border-color: var(--accent-2);
   background: var(--bg-glass);
+  box-shadow: inset 0 0 60px var(--glow-2);
 }
 .hint { color: var(--muted); }
 
-/* спиннер */
+/* spinner */
 .spinner {
   position: absolute;
   inset: 0;
@@ -149,42 +196,34 @@ main.dropzone.hover {
   justify-content: center;
   gap: 14px;
   background: color-mix(in srgb, var(--bg) 55%, transparent);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
   z-index: 5;
-  border-radius: 12px;
+  border-radius: 16px;
+  animation: fade-in 0.2s ease;
 }
 .spinner .ring {
-  width: 46px;
-  height: 46px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   border: 3px solid var(--border);
   border-top-color: var(--accent);
   border-right-color: var(--accent-2);
-  animation: spin 0.8s linear infinite;
-  box-shadow: 0 0 22px var(--glow);
+  animation: spin 0.85s linear infinite;
+  box-shadow: 0 0 26px var(--glow);
 }
 .spinner span { color: var(--muted); font-size: 0.9rem; }
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fade-in { from { opacity: 0; } }
 
-/* просмотр */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(900px 500px at 12% -10%, var(--glow), transparent 60%),
-    radial-gradient(800px 600px at 100% 0%, var(--glow-2), transparent 55%),
-    radial-gradient(700px 700px at 50% 120%, var(--glow), transparent 60%);
-}
+/* viewer */
 .stage {
   flex: 1;
   width: 100%;
   min-height: 0;
   position: relative;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: 16px;
   contain: layout paint;
   touch-action: none;
 }
@@ -200,10 +239,13 @@ body::before {
   max-height: none;
   border-radius: 14px;
   border: 1px solid var(--border);
-  box-shadow: var(--shadow), 0 0 40px var(--glow-2);
+  box-shadow: var(--shadow), 0 0 44px var(--glow-2);
   user-select: none;
   -webkit-user-drag: none;
+  opacity: 0;
+  transition: opacity 0.22s ease;
 }
+#viewer.loaded { opacity: 1; }
 .zoom-controls {
   position: absolute;
   top: 10px;
@@ -215,9 +257,6 @@ body::before {
   border-radius: 999px;
   z-index: 2;
   background: var(--scrim);
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  border: 1px solid var(--border);
   box-shadow: var(--shadow);
 }
 .zoom-btn {
@@ -230,9 +269,10 @@ body::before {
   color: var(--fg);
 }
 .zoom-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 12px var(--glow);
+  color: var(--accent-2);
+  border-color: var(--accent-2);
+  box-shadow: 0 0 12px var(--glow-2);
+  transform: none;
 }
 .zoom-controls .zoom-badge { position: static; }
 .zoom-badge {
@@ -247,84 +287,93 @@ body::before {
   border: 1px solid var(--border);
   pointer-events: none;
 }
-#viewerNav { display: flex; gap: 16px; align-items: center; }
-.nav-btn { font-size: 1.5rem; padding: 4px 18px; }
+#viewerNav { display: flex; gap: 14px; align-items: center; }
+.nav-btn { font-size: 1.45rem; padding: 4px 18px; }
 #counter { color: var(--muted); font-size: 0.9rem; min-width: 220px; text-align: center; }
-
 footer {
   padding: 8px 18px;
-  border-top: 1px solid var(--border);
+  border-bottom: none;
+  border-left: none;
+  border-right: none;
   font-size: 0.8rem;
   color: var(--muted);
   display: flex;
   gap: 8px;
   justify-content: center;
+  background: var(--bg-soft);
 }
-footer a { color: var(--muted); text-decoration: none; }
-footer a:hover { color: var(--accent); }
-
+footer a { color: var(--muted); text-decoration: none; transition: color 0.2s; }
+footer a:hover { color: var(--accent-2); }
 .hidden { display: none !important; }
 
-/* диалоги */
+/* dialogs */
 dialog {
   color: var(--fg);
-  border-radius: 16px;
+  border-radius: 18px;
   padding: 24px;
   max-width: 520px;
-  box-shadow: var(--shadow), 0 0 50px var(--glow-2);
+  width: calc(100% - 32px);
+  background: var(--panel-bg);
+  box-shadow: var(--shadow), 0 0 60px var(--glow-2);
 }
+dialog[open] { animation: dialog-in 0.28s var(--ease); }
 dialog::backdrop {
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(2, 5, 15, 0.58);
   backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: fade-in 0.25s ease;
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
 }
 dialog h3 { margin-top: 0; }
 dialog pre {
   background: var(--bg-soft);
   padding: 12px;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: auto;
   max-height: 200px;
-  font-family: ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Code", monospace;
   font-size: 0.85rem;
   border: 1px solid var(--border);
 }
-.dlg-actions { display: flex; justify-content: space-between; align-items: center; }
-.btn { text-decoration: none; display: inline-block; }
+.dlg-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.btn { text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
 
-/* индикатор обновлений */
+/* update indicator */
 #updateBtn { position: relative; }
 #updateBtn .dot {
   display: inline-block;
-  width: 8px; height: 8px;
-  background: var(--accent);
+  width: 8px;
+  height: 8px;
+  background: var(--accent-2);
   border-radius: 50%;
   margin-right: 6px;
-  box-shadow: 0 0 10px var(--glow);
-  animation: pulse-dot 1.5s infinite;
+  box-shadow: 0 0 12px var(--accent-2);
+  animation: pulse-dot 1.8s ease-in-out infinite;
 }
-@keyframes pulse-dot { 50% { opacity: 0.3; } }
+@keyframes pulse-dot { 50% { opacity: 0.3; transform: scale(0.82); } }
 
-/* контекстное меню */
+/* context menu */
 .ctx-menu {
   position: fixed;
   z-index: 80;
   display: flex;
   flex-direction: column;
-  min-width: 190px;
+  min-width: 196px;
   padding: 6px;
   gap: 2px;
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--panel-bg);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow), 0 0 34px var(--glow);
+  animation: ctx-in 0.18s var(--ease);
 }
+@keyframes ctx-in { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
 .ctx-menu button {
   text-align: left;
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: 9px;
   padding: 7px 10px;
   white-space: nowrap;
 }
@@ -332,14 +381,15 @@ dialog pre {
   background: var(--bg-soft);
   box-shadow: none;
   border-color: transparent;
+  transform: none;
 }
 
-/* --- тосты: glass+glow пилюля, вне потока (никакого сдвига layout) --- */
+/* toasts */
 .toast {
   position: fixed;
   left: 50%;
   bottom: 64px;
-  transform: translate(-50%, 10px);
+  transform: translate(-50%, 14px) scale(0.97);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -348,12 +398,12 @@ dialog pre {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
+  transition: opacity 0.28s var(--ease), transform 0.3s var(--ease), visibility 0.28s;
 }
 .toast.show {
   opacity: 1;
   visibility: visible;
-  transform: translate(-50%, 0);
+  transform: translate(-50%, 0) scale(1);
 }
 .toast-pill {
   pointer-events: auto;
@@ -363,23 +413,20 @@ dialog pre {
   font-size: 0.9rem;
   text-align: center;
   color: var(--fg);
-  background: var(--bg-glass);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
-  border: 1px solid var(--border);
+  background: var(--panel-bg);
   box-shadow: var(--shadow);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .toast.ok .toast-pill {
-  border-color: var(--accent);
-  box-shadow: var(--shadow), 0 0 24px var(--glow);
+  border-color: var(--accent-2);
+  box-shadow: var(--shadow), 0 0 26px var(--glow-2);
 }
 .toast.error .toast-pill {
   border-color: var(--error);
   color: var(--error);
-  box-shadow: var(--shadow), 0 0 24px color-mix(in srgb, var(--error) 40%, transparent);
+  box-shadow: var(--shadow), 0 0 26px color-mix(in srgb, var(--error) 35%, transparent);
 }
 .toast-close {
   pointer-events: auto;
@@ -392,59 +439,49 @@ dialog pre {
   font-size: 12px;
   line-height: 1;
   background: var(--bg-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   color: var(--muted);
 }
-.toast-close:hover {
-  color: var(--fg);
-  border-color: var(--accent);
-  box-shadow: 0 0 12px var(--glow);
-}
+.toast-close:hover { color: var(--fg); border-color: var(--accent-2); box-shadow: 0 0 12px var(--glow-2); transform: none; }
 
-/* скроллбары в палитре проекта */
-dialog pre::-webkit-scrollbar { width: 8px; height: 8px; }
-dialog pre::-webkit-scrollbar-track { background: transparent; }
-dialog pre::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-dialog pre::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+/* scrollbars */
+dialog pre::-webkit-scrollbar, .exif-list::-webkit-scrollbar { width: 8px; height: 8px; }
+dialog pre::-webkit-scrollbar-track, .exif-list::-webkit-scrollbar-track { background: transparent; }
+dialog pre::-webkit-scrollbar-thumb, .exif-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+dialog pre::-webkit-scrollbar-thumb:hover, .exif-list::-webkit-scrollbar-thumb:hover { background: var(--accent); }
 
-/* диалог настроек */
-dialog#settingsDlg { max-width: 420px; }
+/* settings */
+dialog#settingsDlg { max-width: 430px; }
 dialog#settingsDlg form { display: flex; flex-direction: column; gap: 14px; }
-dialog#settingsDlg label { display: flex; flex-direction: column; gap: 4px; }
+dialog#settingsDlg label { display: flex; flex-direction: column; gap: 5px; font-size: 0.9rem; }
 dialog#settingsDlg label.checkbox { flex-direction: row; align-items: center; gap: 8px; }
-dialog#settingsDlg input[type="range"] { width: 100%; }
+dialog#settingsDlg input[type="range"] { width: 100%; accent-color: var(--accent); }
 dialog#settingsDlg input[type="number"],
 dialog#settingsDlg select {
-  padding: 6px 10px;
-  border-radius: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--bg-soft);
   color: var(--fg);
   font-size: 0.9rem;
 }
-dialog#settingsDlg .dlg-actions {
-  margin-top: 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
+dialog#settingsDlg .dlg-actions { margin-top: 8px; }
 
-/* --- лента миниатюр --- */
+/* filmstrip */
 .filmstrip {
   display: flex;
   gap: 8px;
   overflow-x: auto;
   overflow-y: hidden;
-  align-self: stretch; /* ширина = ширине main, а не контента */
+  align-self: stretch;
   min-width: 0;
   max-width: 100%;
   padding: 10px 14px;
-  border-top: 1px solid var(--border);
+  border-radius: 14px;
+  border: 1px solid var(--border);
   background: var(--bg-glass);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
 }
 .filmstrip::-webkit-scrollbar { height: 8px; }
 .filmstrip::-webkit-scrollbar-track { background: transparent; }
@@ -454,13 +491,25 @@ dialog#settingsDlg .dlg-actions {
   flex: 0 0 auto;
   width: 76px;
   height: 76px;
-  border-radius: 10px;
+  border-radius: 11px;
   border: 2px solid transparent;
   cursor: pointer;
   opacity: 0.55;
   background: var(--bg-soft);
   overflow: hidden;
-  transition: opacity 0.2s, border-color 0.2s, box-shadow 0.2s;
+  transition: transform 0.22s var(--ease), opacity 0.22s, border-color 0.22s, box-shadow 0.25s var(--ease);
+}
+.thumb[data-state="queued"], .thumb[data-state="loading"] {
+  background: linear-gradient(100deg, var(--bg-soft) 30%, color-mix(in srgb, var(--accent) 22%, transparent) 50%, var(--bg-soft) 70%);
+  background-size: 220% 100%;
+  animation: shimmer 1.5s linear infinite;
+}
+@keyframes shimmer { to { background-position: -220% 0; } }
+.thumb:hover { opacity: 0.92; transform: translateY(-2px) scale(1.04); }
+.thumb.active {
+  opacity: 1;
+  border-color: var(--accent-2);
+  box-shadow: 0 0 16px var(--glow-2);
 }
 .thumb img {
   display: block;
@@ -469,16 +518,11 @@ dialog#settingsDlg .dlg-actions {
   object-fit: cover;
   border-radius: 8px;
   pointer-events: none;
+  animation: thumb-in 0.28s var(--ease);
 }
-.thumb:hover { opacity: 0.9; }
-.thumb.active {
-  opacity: 1;
-  border-color: var(--accent);
-  box-shadow: 0 0 14px var(--glow);
-}
-
+@keyframes thumb-in { from { opacity: 0; transform: scale(1.06); } }
 .thumb-progress {
-  position: fixed;           /* поверх оверлея спиннера, под кольцом */
+  position: fixed;
   left: 50%;
   top: 50%;
   transform: translate(-50%, 46px);
@@ -496,7 +540,7 @@ dialog#settingsDlg .dlg-actions {
   pointer-events: none;
 }
 
-/* --- панель EXIF: не.modal, выезжает справа --- */
+/* EXIF panel */
 .exif-panel {
   position: fixed;
   top: 56px;
@@ -508,14 +552,17 @@ dialog#settingsDlg .dlg-actions {
   display: flex;
   flex-direction: column;
   background: var(--panel-bg);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
   border-left: 1px solid var(--border);
   box-shadow: var(--shadow);
   transform: translateX(105%);
   opacity: 0;
   pointer-events: none;
-  transition: transform 0.25s ease, opacity 0.25s ease;
+  transition: transform 0.32s var(--ease), opacity 0.28s ease;
 }
 .exif-panel.open {
   transform: none;
@@ -527,7 +574,7 @@ dialog#settingsDlg .dlg-actions {
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  font-weight: 600;
+  font-weight: 650;
   border-bottom: 1px solid var(--border);
   background: var(--panel-bg);
 }
@@ -539,12 +586,13 @@ dialog#settingsDlg .dlg-actions {
   padding: 6px 0;
   border-bottom: 1px dashed var(--border);
   font-size: 0.85rem;
+  animation: fade-in 0.25s ease;
 }
 .exif-list dt { color: var(--muted); flex: 0 0 auto; }
 .exif-list dd { margin: 0; text-align: right; word-break: break-word; }
 .exif-empty { padding: 16px; color: var(--muted); }
 
-/* --- режимы ленты --- */
+/* strip modes */
 .filmstrip.grid {
   flex-wrap: wrap;
   overflow-x: hidden;
@@ -553,11 +601,7 @@ dialog#settingsDlg .dlg-actions {
   gap: 10px;
   padding: 12px 14px;
 }
-.filmstrip.grid .thumb {
-  width: 90px;
-  height: 90px;
-  flex: 0 0 90px;
-}
+.filmstrip.grid .thumb { width: 90px; height: 90px; flex: 0 0 90px; }
 .filmstrip.carousel {
   overflow: hidden;
   justify-content: center;
@@ -566,18 +610,13 @@ dialog#settingsDlg .dlg-actions {
   padding: 10px 0;
 }
 .filmstrip.carousel .thumb {
-  transition: transform 0.25s ease, opacity 0.25s ease;
+  transition: transform 0.25s var(--ease), opacity 0.25s ease, border-color 0.22s, box-shadow 0.25s;
   flex-shrink: 0;
 }
-.filmstrip.carousel .thumb.active {
-  transform: scale(1.35);
-  z-index: 2;
-}
-.filmstrip.carousel .thumb:not(.active) {
-  transform: scale(0.8);
-  opacity: 0.5;
-}
+.filmstrip.carousel .thumb.active { transform: scale(1.35); z-index: 2; }
+.filmstrip.carousel .thumb:not(.active) { transform: scale(0.8); opacity: 0.5; }
 
+/* frame navigation (multi-frame containers) */
 .frame-nav {
   position: absolute;
   left: 50%;
@@ -590,10 +629,8 @@ dialog#settingsDlg .dlg-actions {
   border-radius: 999px;
   z-index: 2;
   background: var(--scrim);
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  border: 1px solid var(--border);
   box-shadow: var(--shadow);
+  animation: fade-in 0.2s ease;
 }
 .frame-counter {
   min-width: 44px;
@@ -604,6 +641,7 @@ dialog#settingsDlg .dlg-actions {
   font-variant-numeric: tabular-nums;
 }
 
+/* live photo badge */
 .live-badge {
   position: absolute;
   top: 10px;
@@ -611,36 +649,47 @@ dialog#settingsDlg .dlg-actions {
   padding: 4px 12px;
   border-radius: 999px;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 650;
   color: #fff;
-  background: linear-gradient(135deg, #ff6b6b, #feca57);
-  box-shadow: 0 2px 12px rgba(255, 107, 107, 0.4);
+  background: linear-gradient(135deg, var(--accent), var(--accent-3));
+  box-shadow: 0 2px 14px rgba(244, 114, 182, 0.4);
   cursor: pointer;
   z-index: 3;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
-.live-badge:hover {
-  transform: scale(1.05);
-  box-shadow: 0 4px 16px rgba(255, 107, 107, 0.6);
-}
+.live-badge:hover { transform: translateY(-1px) scale(1.04); box-shadow: 0 4px 18px rgba(244, 114, 182, 0.55); }
 .live-badge::before {
   content: '●';
   margin-right: 6px;
-  animation: pulse 1.5s infinite;
+  animation: pulse 1.6s ease-in-out infinite;
 }
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
-}
+@keyframes pulse { 50% { opacity: 0.4; } }
 
 .icon-btn.active {
-  color: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 12px var(--glow);
+  color: var(--accent-2);
+  border-color: var(--accent-2);
+  box-shadow: 0 0 14px var(--glow-2);
 }
 
 dialog#aboutDlg { max-width: 480px; }
 .hotkeys { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin: 8px 0; }
 .hotkeys td { padding: 4px 6px; border-bottom: 1px dashed var(--border); vertical-align: top; }
 .hotkeys td:first-child { white-space: nowrap; color: var(--muted); }
-.hotkeys code { color: var(--fg); }
+.hotkeys code {
+  color: var(--fg);
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 0.78rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
