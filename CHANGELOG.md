@@ -2,6 +2,20 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/), версии — [SemVer](https://semver.org/).
 
+## [1.3.1] - 2026-12-27
+
+### Fixed
+- `#viewer`: обработчик `error` с локализованным тостом `error.imageLoadFailed` и fallback с превью на полноразмерный кадр.
+- Кэш: startup-cleanup удаляет legacy-файлы кэша со старыми 16-hex именами; `TrimToBytes(limit, protect...)` не удаляет файл, который сейчас отдаётся фронтенду (`GetImage`/`GetPreview`/`GetThumb`).
+- CSP meta добавлена в приложение и лендинг; проверено в headless Chrome без CSP-нарушений.
+
+### Changed
+- Зависимости обновлены: Vite 8.4.6, TypeScript 7.1.2, Wails 2.17.4; actions обновлены до checkout v7 / setup-go v7 / setup-node v7 / gh-release v3.1.0 (по SHA). Dependabot PR обработаны.
+- CI: добавлен `scripts/test-bump-version.ps1` (реальный bump в temp-копии, проверка package-lock/CHANGELOG/отсутствия BOM) и шаг его запуска.
+
+### Tests
+- `imageSwap.test.ts` (preserve/actual/clamp/устаревшие seq/path/frame), `TestTrimToBytesProtectsPath`, `TestCleanupRemovesLegacy16HexCache`.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added
