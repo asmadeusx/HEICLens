@@ -18,6 +18,14 @@ export function DeleteFile(arg1) {
   return window['go']['main']['App']['DeleteFile'](arg1);
 }
 
+export function DiagnosticsText() {
+  return window['go']['main']['App']['DiagnosticsText']();
+}
+
+export function ExportDiagnostics() {
+  return window['go']['main']['App']['ExportDiagnostics']();
+}
+
 export function FindLiveVideo(arg1) {
   return window['go']['main']['App']['FindLiveVideo'](arg1);
 }
@@ -58,8 +66,8 @@ export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
 }
 
-export function ExportDiagnostics() {
-  return window['go']['main']['App']['ExportDiagnostics']();
+export function HandleSecondInstance(arg1, arg2) {
+  return window['go']['main']['App']['HandleSecondInstance'](arg1, arg2);
 }
 
 export function Health() {
@@ -94,6 +102,10 @@ export function SaveJPG(arg1, arg2, arg3) {
   return window['go']['main']['App']['SaveJPG'](arg1, arg2, arg3);
 }
 
+export function SetInitialPath(arg1) {
+  return window['go']['main']['App']['SetInitialPath'](arg1);
+}
+
 export function SetSettingValue(arg1, arg2) {
   return window['go']['main']['App']['SetSettingValue'](arg1, arg2);
 }
@@ -102,10 +114,10 @@ export function Settings() {
   return window['go']['main']['App']['Settings']();
 }
 
-export function WatchFolder(arg1) {
-  return window['go']['main']['App']['WatchFolder'](arg1);
-}
-
 export function TakeOpenPath() {
   return window['go']['main']['App']['TakeOpenPath']();
+}
+
+export function WatchFolder(arg1) {
+  return window['go']['main']['App']['WatchFolder'](arg1);
 }

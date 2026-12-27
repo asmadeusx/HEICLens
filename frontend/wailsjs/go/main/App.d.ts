@@ -10,6 +10,10 @@ export function CopyText(arg1:string):Promise<void>;
 
 export function DeleteFile(arg1:string):Promise<void>;
 
+export function DiagnosticsText():Promise<string>;
+
+export function ExportDiagnostics():Promise<string>;
+
 export function FindLiveVideo(arg1:string):Promise<string>;
 
 export function GetExif(arg1:string):Promise<Record<string, string>>;
@@ -18,11 +22,11 @@ export function GetFileStamp(arg1:string):Promise<string>;
 
 export function GetFrameCount(arg1:string):Promise<number>;
 
-export function GetImage(arg1:string, arg2:number, arg3:number):Promise<string>;
+export function GetImage(arg1:string,arg2:number,arg3:number):Promise<string>;
 
 export function GetImagePrefetch(arg1:string):Promise<string>;
 
-export function GetPreview(arg1:string, arg2:number, arg3:number):Promise<string>;
+export function GetPreview(arg1:string,arg2:number,arg3:number):Promise<string>;
 
 export function GetPreviewPrefetch(arg1:string):Promise<string>;
 
@@ -30,7 +34,7 @@ export function GetThumb(arg1:string):Promise<string>;
 
 export function GetVersion():Promise<main.VersionInfo>;
 
-export function ExportDiagnostics():Promise<string>;
+export function HandleSecondInstance(arg1:Array<string>,arg2:string):Promise<void>;
 
 export function Health():Promise<Array<string>>;
 
@@ -46,12 +50,14 @@ export function OpenInExplorer(arg1:string):Promise<void>;
 
 export function OpenWithSystem(arg1:string):Promise<void>;
 
-export function SaveJPG(arg1:string, arg2:number, arg3:number):Promise<string>;
+export function SaveJPG(arg1:string,arg2:number,arg3:number):Promise<string>;
+
+export function SetInitialPath(arg1:string):Promise<void>;
 
 export function SetSettingValue(arg1:string,arg2:string):Promise<void>;
 
 export function Settings():Promise<Record<string, string>>;
 
-export function WatchFolder(arg1:string):Promise<void>;
-
 export function TakeOpenPath():Promise<string>;
+
+export function WatchFolder(arg1:string):Promise<void>;
