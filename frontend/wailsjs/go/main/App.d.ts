@@ -18,6 +18,10 @@ export function GetImage(arg1:string, arg2:number):Promise<string>;
 
 export function GetImagePrefetch(arg1:string):Promise<string>;
 
+export function GetPreview(arg1:string, arg2:number):Promise<string>;
+
+export function GetPreviewPrefetch(arg1:string):Promise<string>;
+
 export function GetThumb(arg1:string):Promise<string>;
 
 export function GetVersion():Promise<main.VersionInfo>;

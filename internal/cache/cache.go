@@ -124,6 +124,15 @@ func (s *Store) cleanup() {
 		}
 		rows.Close()
 	}
+	if rows, err := s.db.Query(`SELECT path FROM thumbs`); err == nil {
+		for rows.Next() {
+			var p string
+			if rows.Scan(&p) == nil {
+				cached[p] = struct{}{}
+			}
+		}
+		rows.Close()
+	}
 	now := time.Now()
 	for _, e := range entries {
 		if e.IsDir() {
@@ -138,15 +147,16 @@ func (s *Store) cleanup() {
 		if err != nil {
 			continue
 		}
-		// temp-файлы конвертации/миниатюр (conv-*.jpg, thumb-*.jpg)
-		if strings.HasPrefix(name, "conv-") || strings.HasPrefix(name, "thumb-") {
+		// temp-файлы конвертации/миниатюр/превью
+		if strings.HasPrefix(name, "conv-") || strings.HasPrefix(name, "thumb-") || strings.HasPrefix(name, "prev-") {
 			if now.Sub(fi.ModTime()) > time.Hour {
 				_ = os.Remove(full)
 			}
 			continue
 		}
-		if strings.HasSuffix(strings.ToLower(name), "_thumb.jpg") {
-			// старые миниатюры до появления таблицы thumbs — берём на учёт
+		lower := strings.ToLower(name)
+		if strings.HasSuffix(lower, "_thumb.jpg") || strings.HasSuffix(lower, "_preview.jpg") {
+			// миниатюры/превью вне таблицы учёта — берём на учёт
 			_, _ = s.db.Exec(
 				`INSERT OR IGNORE INTO thumbs (path, size, created_at, last_used_at) VALUES (?,?,?,?)`,
 				full, fi.Size(), fi.ModTime().UnixNano(), fi.ModTime().UnixNano(),

@@ -87,6 +87,22 @@ func ConvertFrame(mp, src, dst string, quality, frame int) error {
 	return nil
 }
 
+// Preview создаёт уменьшенную копию кадра (до 2560px) для быстрого показа.
+func Preview(mp, src, dst string, frame int) error {
+	if frame < 0 {
+		frame = 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, mp, fmt.Sprintf("%s[%d]", src, frame), "-auto-orient", "-colorspace", "sRGB", "-thumbnail", "2560x2560>", "-strip", "-quality", "85", dst)
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return &Error{Code: ErrCodeConvert, Detail: strings.TrimSpace(string(out)) + ": " + err.Error()}
+	}
+	return nil
+}
+
 // Thumb создаёт миниатюру 256x256 (без апскейла) для ленты.
 func Thumb(mp, src, dst string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

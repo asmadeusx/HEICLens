@@ -34,6 +34,14 @@ export function GetImagePrefetch(arg1) {
   return window['go']['main']['App']['GetImagePrefetch'](arg1);
 }
 
+export function GetPreview(arg1, arg2) {
+  return window['go']['main']['App']['GetPreview'](arg1, arg2);
+}
+
+export function GetPreviewPrefetch(arg1) {
+  return window['go']['main']['App']['GetPreviewPrefetch'](arg1);
+}
+
 export function GetThumb(arg1) {
   return window['go']['main']['App']['GetThumb'](arg1);
 }

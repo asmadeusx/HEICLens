@@ -542,6 +542,46 @@ func (a *App) GetThumb(path string) (string, error) {
 	return "/__img/" + filepath.Base(tp), nil
 }
 
+// GetPreview возвращает URL уменьшенного кадра для быстрого показа (foreground).
+func (a *App) GetPreview(path string, frame int) (string, error) {
+	return a.previewURL(path, frame, false)
+}
+
+// GetPreviewPrefetch — фоновый прогрев превью соседей (первый кадр).
+func (a *App) GetPreviewPrefetch(path string) (string, error) {
+	return a.previewURL(path, 0, true)
+}
+
+func (a *App) previewURL(path string, frame int, background bool) (string, error) {
+	if a.startErr != nil {
+		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
+	}
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return "", &appError{Code: "fileNotFound", Detail: path}
+	}
+	if frame < 0 {
+		frame = 0
+	}
+	storeKey := path
+	if frame > 0 {
+		storeKey = fmt.Sprintf("%s#frame=%d", path, frame)
+	}
+	pp := filepath.Join(a.store.Dir(), cacheNameKey(storeKey, fi)+"_preview.jpg")
+	if !fileNonEmpty(pp) {
+		if err := a.ensureDerived(path, pp, func(src, dst string) error {
+			return a.generatePreview(src, dst, frame, background)
+		}); err != nil {
+			return "", err
+		}
+		_ = a.store.RegisterThumb(pp)
+		a.trimCache()
+	} else {
+		_ = a.store.RegisterThumb(pp) // touch для LRU
+	}
+	return "/__img/" + filepath.Base(pp), nil
+}
+
 func fileNonEmpty(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && !fi.IsDir() && fi.Size() > 0
@@ -549,6 +589,11 @@ func fileNonEmpty(p string) bool {
 
 // ensureThumb — single-flight + атомарная запись миниатюры (temp → rename).
 func (a *App) ensureThumb(src, dst string) error {
+	return a.ensureDerived(src, dst, a.generateThumb)
+}
+
+// ensureDerived — общий single-flight для миниатюр/превью.
+func (a *App) ensureDerived(src, dst string, gen func(src, dst string) error) error {
 	for {
 		if fileNonEmpty(dst) {
 			return nil
@@ -558,6 +603,9 @@ func (a *App) ensureThumb(src, dst string) error {
 			a.thumbMu.Unlock()
 			<-call.done
 			if call.err != nil {
+				if errors.Is(call.err, errPrefetchCanceled) {
+					continue // фоновый лидер отменён — пробуем сами (или отменимся снова)
+				}
 				return call.err
 			}
 			continue
@@ -566,7 +614,7 @@ func (a *App) ensureThumb(src, dst string) error {
 		a.thumbInflight[dst] = call
 		a.thumbMu.Unlock()
 
-		err := a.generateThumb(src, dst)
+		err := gen(src, dst)
 		a.thumbMu.Lock()
 		call.err = err
 		delete(a.thumbInflight, dst)
@@ -574,6 +622,40 @@ func (a *App) ensureThumb(src, dst string) error {
 		close(call.done)
 		return err
 	}
+}
+
+func (a *App) generatePreview(src, dst string, frame int, background bool) error {
+	if background {
+		if !a.gate.acquireBG() {
+			return errPrefetchCanceled
+		}
+		defer a.gate.releaseBG()
+	} else {
+		a.gate.acquireFG()
+		defer a.gate.releaseFG()
+	}
+	mp, err := magick.Find()
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(a.store.Dir(), "prev-*.jpg")
+	if err != nil {
+		return &appError{Code: "cacheFailed", Detail: err.Error()}
+	}
+	tmp := f.Name()
+	_ = f.Close()
+	if err := magick.Preview(mp, src, tmp, frame); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		_ = os.Remove(tmp)
+		if fileNonEmpty(dst) {
+			return nil
+		}
+		return &appError{Code: "cacheFailed", Detail: err.Error()}
+	}
+	return nil
 }
 
 func (a *App) generateThumb(src, dst string) error {

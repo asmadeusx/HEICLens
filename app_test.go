@@ -158,6 +158,10 @@ func TestAssetHandler(t *testing.T) {
 	defer app.shutdown(context.Background())
 
 	name := "0123456789abcdef0123456789abcdef.jpg"
+	previewName := "0123456789abcdef0123456789abcdef_preview.jpg"
+	if err := os.WriteFile(filepath.Join(app.store.Dir(), previewName), []byte("preview-data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	target := filepath.Join(app.store.Dir(), name)
 	if err := os.WriteFile(target, []byte("jpeg-data"), 0o644); err != nil {
 		t.Fatal(err)
@@ -183,6 +187,11 @@ func TestAssetHandler(t *testing.T) {
 		if rr.Code != http.StatusNotFound {
 			t.Fatalf("path %q: code=%d want 404", p, rr.Code)
 		}
+	}
+	rr = httptest.NewRecorder()
+	app.serveAsset(rr, httptest.NewRequest(http.MethodGet, "/__img/"+previewName, nil))
+	if rr.Code != http.StatusOK || rr.Body.String() != "preview-data" {
+		t.Fatalf("preview serve: code=%d body=%q", rr.Code, rr.Body.String())
 	}
 	rr = httptest.NewRecorder()
 	app.serveAsset(rr, httptest.NewRequest(http.MethodPost, "/__img/"+name, nil))

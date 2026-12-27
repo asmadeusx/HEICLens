@@ -9,7 +9,7 @@ import (
 )
 
 // cacheAssetName — только детерминированные имена файлов кэша (32 hex + суффикс).
-var cacheAssetName = regexp.MustCompile(`^[0-9a-f]{32}(?:_thumb)?\.jpg$`)
+var cacheAssetName = regexp.MustCompile(`^[0-9a-f]{32}(?:_thumb|_preview)?\.jpg$`)
 
 // serveAsset отдаёт сконвертированные JPG/миниатюры по URL /__img/<name>.jpg
 // из каталога кэша. Доступ ограничен строгим шаблоном имени файла.

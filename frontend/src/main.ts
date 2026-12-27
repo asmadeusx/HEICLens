@@ -3,7 +3,7 @@ import type { Key } from './i18n';
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health, CopyPath, OpenInExplorer } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetPreview, GetPreviewPrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health, CopyPath, OpenInExplorer } from '../wailsjs/go/main/App';
 import { OnFileDrop, EventsOn } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -46,6 +46,18 @@ let currentFrame = 0;
 let frameCount = 1;
 let framesPath = '';
 let frameLoadSeq = 0;
+let currentStamp = '';
+let shownKind: 'preview' | 'full' = 'preview';
+let fullUpgradeSeq = 0;
+interface PendingFullSwap {
+  mode: 'actual' | 'preserve';
+  scale: number;
+  panX: number;
+  panY: number;
+  oldW: number;
+  oldH: number;
+}
+let pendingFullSwap: PendingFullSwap | null = null;
 // slideshow: объявлено ДО syncA11y, иначе TDZ при старте модуля
 let slideTimer: number | undefined;
 let slideOn = false;
@@ -213,8 +225,10 @@ const imgCache = new Map<string, string>();
 const imgPending = new Map<string, Promise<string>>();
 let imgEpoch = 0;
 
-function cacheKey(path: string, stamp: string, frame: number): string {
-  return `${path}|${stamp}|f${frame}`;
+type ImageKind = 'preview' | 'full';
+
+function cacheKey(path: string, stamp: string, frame: number, kind: ImageKind): string {
+  return `${path}|${stamp}|f${frame}|${kind}`;
 }
 
 function invalidateImageCache(): void {
@@ -223,18 +237,22 @@ function invalidateImageCache(): void {
   imgPending.clear();
 }
 
-function getImage(path: string, stamp: string, background = false, frame = 0): Promise<string> {
-  const key = cacheKey(path, stamp, frame);
+function getImage(path: string, stamp: string, kind: ImageKind, background = false, frame = 0): Promise<string> {
+  const key = cacheKey(path, stamp, frame, kind);
   const hit = imgCache.get(key);
   if (hit) return Promise.resolve(hit);
   const pending = imgPending.get(key);
   if (pending) {
     if (background) return pending;
     // Фоновый prefetch мог быть отменён/пропущен — повторяем как foreground.
-    return pending.catch(() => getImage(path, stamp, false, frame));
+    return pending.catch(() => getImage(path, stamp, kind, false, frame));
   }
   const epoch = imgEpoch;
-  const req = background ? GetImagePrefetch(path) : GetImage(path, frame);
+  const req = background
+    ? GetPreviewPrefetch(path)
+    : kind === 'preview'
+      ? GetPreview(path, frame)
+      : GetImage(path, frame);
   let p: Promise<string>;
   p = req
     .then(url => {
@@ -256,7 +274,7 @@ function getImage(path: string, stamp: string, background = false, frame = 0): P
 function warm(path: string | undefined) {
   if (!path) return;
   void GetFileStamp(path)
-    .then(stamp => getImage(path, stamp, true, 0))
+    .then(stamp => getImage(path, stamp, 'preview', true, 0))
     .catch(() => {});
 }
 
@@ -378,10 +396,14 @@ function stepFrame(delta: number) {
   show(currentPath, next);
 }
 
-function applyNow(path: string, url: string, frame = 0) {
+function applyNow(path: string, url: string, stamp: string, frame = 0) {
   const pathChanged = path !== framesPath;
   currentPath = path;
   currentFrame = frame;
+  currentStamp = stamp;
+  shownKind = 'preview';
+  fullUpgradeSeq++;
+  pendingFullSwap = null;
   if (pathChanged) {
     framesPath = path;
     frameCount = 1;
@@ -433,6 +455,10 @@ function resetViewerState() {
   frameCount = 1;
   currentFrame = 0;
   frameLoadSeq++;
+  currentStamp = '';
+  shownKind = 'preview';
+  fullUpgradeSeq++;
+  pendingFullSwap = null;
   syncFrameNav();
   viewer.removeAttribute('src');
   stage.classList.add('hidden');
@@ -477,10 +503,10 @@ function show(path: string, frame = 0) {
     showError(t('error.openTimeout'));
   }, OPEN_TIMEOUT_MS);
   GetFileStamp(path)
-    .then(stamp => getImage(path, stamp, false, frame))
-    .then(url => {
+    .then(stamp => getImage(path, stamp, 'preview', false, frame).then(url => ({ stamp, url })))
+    .then(({ stamp, url }) => {
       if (seq !== openSeq) return;
-      applyNow(path, url, frame);
+      applyNow(path, url, stamp, frame);
       scheduleMeta(path);
     })
     .catch(e => {
@@ -982,6 +1008,7 @@ document.addEventListener('keydown', e => {
     case '1':
       e.preventDefault();
       zoomAtCenter(1);
+      void upgradeToFull(true);
       break;
     case '0':
       e.preventDefault();
@@ -1049,6 +1076,30 @@ function zoomAt(cx: number, cy: number, next: number) {
   panX = cx - ix * scale - (r.width - imgW * scale) / 2;
   panY = cy - iy * scale - (r.height - imgH * scale) / 2;
   scheduleApply();
+  if (scale > 1.0001) void upgradeToFull(false);
+}
+
+async function upgradeToFull(actual: boolean) {
+  if (!currentPath || !currentStamp || shownKind === 'full') return;
+  const path = currentPath;
+  const stamp = currentStamp;
+  const frame = currentFrame;
+  const seq = fullUpgradeSeq;
+  try {
+    const url = await getImage(path, stamp, 'full', false, frame);
+    if (seq !== fullUpgradeSeq || path !== currentPath || frame !== currentFrame) return;
+    if ((shownKind as string) === 'full') return;
+    pendingFullSwap = {
+      mode: actual ? 'actual' : 'preserve',
+      scale,
+      panX,
+      panY,
+      oldW: imgW,
+      oldH: imgH,
+    };
+    shownKind = 'full';
+    viewer.src = url;
+  } catch { /* остаёмся на превью */ }
 }
 function zoomAtCenter(next: number) {
   const r = stage.getBoundingClientRect();
@@ -1063,6 +1114,26 @@ new ResizeObserver(computeFit).observe(stage);
 viewer.addEventListener('load', () => {
   imgW = viewer.naturalWidth;
   imgH = viewer.naturalHeight;
+  const swap = pendingFullSwap;
+  pendingFullSwap = null;
+  if (swap && swap.oldW > 0 && swap.oldH > 0) {
+    const r = stage.getBoundingClientRect();
+    fitScale = Math.min(r.width / imgW, r.height / imgH);
+    if (swap.mode === 'actual') {
+      mode = 'custom';
+      scale = 1;
+      panX = 0;
+      panY = 0;
+    } else {
+      const ratio = imgW / swap.oldW;
+      mode = 'custom';
+      scale = Math.min(Math.max(swap.scale / ratio, fitScale * 0.25), 32);
+      panX = swap.panX;
+      panY = swap.panY;
+    }
+    scheduleApply();
+    return;
+  }
   mode = 'fit';
   panX = 0;
   panY = 0;
@@ -1105,11 +1176,18 @@ window.addEventListener('pointerup', endPan);
 window.addEventListener('pointercancel', endPan);
 stage.addEventListener('dblclick', e => {
   if (inControls(e)) return;
-  if (mode === 'fit') zoomAtCenter(1);
-  else resetFit();
+  if (mode === 'fit') {
+    zoomAtCenter(1);
+    void upgradeToFull(true);
+  } else {
+    resetFit();
+  }
 });
 $('zoomFitBtn').addEventListener('click', resetFit);
-$('zoomActualBtn').addEventListener('click', () => zoomAtCenter(1));
+$('zoomActualBtn').addEventListener('click', () => {
+  zoomAtCenter(1);
+  void upgradeToFull(true);
+});
 
 applyStripMode();
 
