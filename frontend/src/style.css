@@ -521,14 +521,13 @@ dialog#settingsDlg .dlg-actions { margin-top: 8px; }
 
 /* filmstrip */
 .filmstrip {
-  display: flex;
-  gap: 8px;
+  display: block;
   overflow-x: auto;
   overflow-y: hidden;
   align-self: stretch;
   min-width: 0;
   max-width: 100%;
-  padding: 10px 14px;
+  padding: 0;
   border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--bg-glass);
@@ -536,6 +535,12 @@ dialog#settingsDlg .dlg-actions { margin-top: 8px; }
   -webkit-backdrop-filter: blur(14px) saturate(135%);
   transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
+.filmstrip-track {
+  position: relative;
+  min-width: 100%;
+  min-height: 96px;
+}
+.filmstrip .thumb { position: absolute; }
 .filmstrip::-webkit-scrollbar { height: 8px; }
 .filmstrip::-webkit-scrollbar-track { background: transparent; }
 .filmstrip::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
@@ -676,22 +681,30 @@ dialog#settingsDlg .dlg-actions { margin-top: 8px; }
 
 /* strip modes */
 .filmstrip.grid {
-  flex-wrap: wrap;
   overflow-x: hidden;
   overflow-y: auto;
   max-height: 40vh;
-  gap: 10px;
-  padding: 12px 14px;
 }
-.filmstrip.grid .thumb { width: 90px; height: 90px; flex: 0 0 90px; }
+.filmstrip.grid .filmstrip-track { min-height: 240px; }
+.filmstrip.grid .thumb { width: 90px; height: 90px; }
 .filmstrip.carousel {
+  display: flex;
   overflow: hidden;
   justify-content: center;
   align-items: center;
-  gap: 14px;
   padding: 10px 0;
 }
+.filmstrip.carousel .filmstrip-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 0;
+  height: auto;
+}
 .filmstrip.carousel .thumb {
+  position: static;
   transition: transform 0.25s var(--ease), opacity 0.25s ease, border-color 0.22s, box-shadow 0.25s;
   flex-shrink: 0;
   will-change: transform;

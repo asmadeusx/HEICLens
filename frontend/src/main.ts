@@ -23,11 +23,13 @@ const stage = $('stage');
 const nav = $('viewerNav');
 const filmstrip = $('filmstrip');
 const thumbEls = new Map<string, HTMLElement>();
-let thumbItems: { path: string; el: HTMLElement }[] = [];
-let thumbObserver: IntersectionObserver | null = null;
-let thumbQueue: { path: string; el: HTMLElement; gen: number }[] = [];
+let thumbTrack: HTMLElement | null = null;
+const thumbUrls = new Map<string, string>();
+const thumbScheduled = new Set<string>();
+let thumbQueue: { path: string; gen: number }[] = [];
 let thumbActive = 0;
-let thumbLoaded = 0;
+let lastFilmstripKey = '';
+let thumbRaf = 0;
 const exifPanel = $('exifPanel');
 const exifList = $('exifList');
 const stripModeBtn = $('stripModeBtn');
@@ -141,8 +143,13 @@ function applyStripMode() {
   filmstrip.classList.toggle('carousel', stripMode === 'carousel');
   stripModeBtn.textContent = STRIP_ICONS[stripMode];
   stripModeBtn.title = getStripModeTitle();
-  mountThumbs();
-  syncFilmstripActive();
+  lastFilmstripKey = '';
+  if (items.length >= 2) {
+    filmstrip.scrollLeft = 0;
+    filmstrip.scrollTop = 0;
+    updateFilmstripWindow(true);
+    syncFilmstripActive();
+  }
 }
 function cycleStripMode() {
   stripMode = STRIP_MODES[(STRIP_MODES.indexOf(stripMode) + 1) % STRIP_MODES.length];
@@ -777,7 +784,7 @@ async function open(path: string) {
   }
 }
 
-// --- лента миниатюр (ленивая загрузка по видимости) ---
+// --- лента миниатюр (виртуализированный DOM + ленивая загрузка) ---
 function hideThumbProgress() {
   $('thumbProgress').classList.add('hidden');
 }
@@ -788,40 +795,60 @@ function updateThumbProgress() {
     pill.classList.add('hidden');
     return;
   }
-  pill.textContent = `${thumbLoaded} / ${items.length}`;
+  pill.textContent = `${thumbUrls.size} / ${items.length}`;
   pill.classList.remove('hidden');
 }
 
-function stopThumbObserver() {
-  if (thumbObserver) {
-    thumbObserver.disconnect();
-    thumbObserver = null;
+function ensureThumbTrack(): HTMLElement {
+  if (!thumbTrack || !filmstrip.contains(thumbTrack)) {
+    filmstrip.innerHTML = '';
+    thumbTrack = document.createElement('div');
+    thumbTrack.className = 'filmstrip-track';
+    filmstrip.appendChild(thumbTrack);
   }
+  return thumbTrack;
+}
+
+function applyThumbImage(el: HTMLElement, url: string, path: string) {
+  let img = el.querySelector('img');
+  if (!img) {
+    img = document.createElement('img');
+    img.alt = baseOf(path);
+    img.draggable = false;
+    el.appendChild(img);
+  }
+  if (img.getAttribute('src') !== url) img.src = url;
+  el.dataset.state = 'loaded';
 }
 
 function pumpThumbs() {
   while (thumbActive < 2 && thumbQueue.length > 0) {
     const task = thumbQueue.shift()!;
     if (task.gen !== fillGen) continue;
-    if (task.el.dataset.state === 'loaded' || task.el.dataset.state === 'loading') continue;
-    task.el.dataset.state = 'loading';
+    if (thumbUrls.has(task.path)) {
+      const el = thumbEls.get(task.path);
+      if (el) applyThumbImage(el, thumbUrls.get(task.path)!, task.path);
+      thumbScheduled.delete(`${task.gen}|${task.path}`);
+      continue;
+    }
+    const schedKey = `${task.gen}|${task.path}`;
+    const el = thumbEls.get(task.path);
+    if (el) el.dataset.state = 'loading';
     thumbActive++;
     void GetThumb(task.path)
       .then(url => {
         if (task.gen !== fillGen) return;
-        let img = task.el.querySelector('img');
-        if (!img) {
-          img = document.createElement('img');
-          img.alt = baseOf(task.path);
-          img.draggable = false;
-          task.el.appendChild(img);
-        }
-        img.src = url;
-        task.el.dataset.state = 'loaded';
-        thumbLoaded++;
+        thumbUrls.set(task.path, url);
+        const slot = thumbEls.get(task.path);
+        if (slot) applyThumbImage(slot, url, task.path);
       })
-      .catch(() => { task.el.dataset.state = 'failed'; })
+      .catch(() => {
+        if (task.gen !== fillGen) return;
+        const slot = thumbEls.get(task.path);
+        if (slot) slot.dataset.state = 'failed';
+      })
       .finally(() => {
+        thumbScheduled.delete(schedKey);
         thumbActive--;
         pumpThumbs();
         if (task.gen === fillGen) updateThumbProgress();
@@ -830,25 +857,139 @@ function pumpThumbs() {
   updateThumbProgress();
 }
 
-function enqueueThumb(path: string, el: HTMLElement) {
-  const st = el.dataset.state;
-  if (st === 'loaded' || st === 'loading' || st === 'queued') return;
-  el.dataset.state = 'queued';
-  thumbQueue.push({ path, el, gen: fillGen });
+function enqueueThumb(path: string) {
+  const el = thumbEls.get(path);
+  if (thumbUrls.has(path)) {
+    if (el) applyThumbImage(el, thumbUrls.get(path)!, path);
+    return;
+  }
+  const key = `${fillGen}|${path}`;
+  if (thumbScheduled.has(key)) {
+    if (el && el.dataset.state !== 'loading') el.dataset.state = 'queued';
+    return;
+  }
+  thumbScheduled.add(key);
+  if (el) el.dataset.state = 'queued';
+  thumbQueue.push({ path, gen: fillGen });
   pumpThumbs();
 }
 
-function mountThumbs() {
-  filmstrip.innerHTML = '';
-  const frag = document.createDocumentFragment();
-  if (stripMode === 'carousel' && thumbItems.length > 7) {
-    const half = 3;
-    const start = Math.min(Math.max(pos - half, 0), thumbItems.length - 7);
-    for (const it of thumbItems.slice(start, start + 7)) frag.appendChild(it.el);
-  } else {
-    for (const it of thumbItems) frag.appendChild(it.el);
+function makeThumbSlot(path: string, idx: number): HTMLElement {
+  const slot = document.createElement('div');
+  slot.className = 'thumb';
+  slot.dataset.idx = String(idx);
+  slot.dataset.path = path;
+  slot.setAttribute('role', 'option');
+  slot.setAttribute('aria-label', baseOf(path));
+  slot.title = baseOf(path);
+  slot.addEventListener('click', () => {
+    stopSlideshow();
+    pos = Number(slot.dataset.idx);
+    updateCounter();
+    show(path);
+  });
+  thumbEls.set(path, slot);
+  if (thumbUrls.has(path)) applyThumbImage(slot, thumbUrls.get(path)!, path);
+  else enqueueThumb(path);
+  return slot;
+}
+
+function toggleActiveSlots() {
+  const active = pos >= 0 ? items[pos] : undefined;
+  thumbEls.forEach((el, p) => {
+    const on = p === active;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+}
+
+function updateFilmstripWindow(force = false): void {
+  if (items.length < 2 || filmstrip.classList.contains('hidden')) return;
+  const track = ensureThumbTrack();
+
+  if (stripMode === 'carousel') {
+    const n = items.length;
+    const count = Math.min(7, n);
+    const half = Math.floor(count / 2);
+    const start = Math.max(0, Math.min(pos - half, n - count));
+    const key = `carousel:${start}:${count}:${fillGen}`;
+    if (!force && key === lastFilmstripKey) return;
+    lastFilmstripKey = key;
+    track.style.width = '';
+    track.style.height = '';
+    track.innerHTML = '';
+    thumbEls.clear();
+    const frag = document.createDocumentFragment();
+    for (let i = start; i < start + count; i++) {
+      const slot = makeThumbSlot(items[i], i);
+      slot.style.left = '';
+      slot.style.top = '';
+      frag.appendChild(slot);
+    }
+    track.appendChild(frag);
+    return;
   }
-  filmstrip.appendChild(frag);
+
+  if (stripMode === 'strip') {
+    const n = items.length;
+    const step = 84;
+    const pad = 14;
+    const overscan = 8;
+    const scrollLeft = filmstrip.scrollLeft;
+    const viewW = filmstrip.clientWidth || 800;
+    const start = Math.max(0, Math.floor((scrollLeft - pad) / step) - overscan);
+    const end = Math.min(n, Math.ceil((scrollLeft + viewW - pad) / step) + overscan);
+    const key = `strip:${start}:${end}:${n}:${fillGen}`;
+    if (!force && key === lastFilmstripKey) return;
+    lastFilmstripKey = key;
+    track.style.width = `${pad * 2 + n * step - 8}px`;
+    track.style.height = '96px';
+    track.innerHTML = '';
+    thumbEls.clear();
+    const frag = document.createDocumentFragment();
+    for (let i = start; i < end; i++) {
+      const slot = makeThumbSlot(items[i], i);
+      slot.style.left = `${pad + i * step}px`;
+      slot.style.top = '10px';
+      frag.appendChild(slot);
+    }
+    track.appendChild(frag);
+    return;
+  }
+
+  // grid
+  const n = items.length;
+  const pad = 14;
+  const slotSize = 90;
+  const gap = 10;
+  const step = slotSize + gap;
+  const width = filmstrip.clientWidth || 800;
+  const cols = Math.max(1, Math.floor((width - pad * 2 + gap) / step));
+  const rows = Math.ceil(n / cols);
+  const viewportH = filmstrip.clientHeight || 240;
+  const scrollTop = filmstrip.scrollTop;
+  const overscanRows = 2;
+  const startRow = Math.max(0, Math.floor((scrollTop - 10) / step) - overscanRows);
+  const endRow = Math.min(rows, Math.ceil((scrollTop + viewportH) / step) + overscanRows);
+  const start = startRow * cols;
+  const end = Math.min(n, endRow * cols);
+  const key = `grid:${cols}:${start}:${end}:${n}:${fillGen}`;
+  if (!force && key === lastFilmstripKey) return;
+  lastFilmstripKey = key;
+  track.style.width = `${pad * 2 + cols * step - gap}px`;
+  track.style.height = `${20 + rows * step - gap}px`;
+  track.innerHTML = '';
+  thumbEls.clear();
+  const frag = document.createDocumentFragment();
+  for (let i = start; i < end; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const slot = makeThumbSlot(items[i], i);
+    slot.style.left = `${pad + c * step}px`;
+    slot.style.top = `${10 + r * step}px`;
+    frag.appendChild(slot);
+  }
+  track.appendChild(frag);
 }
 
 function renderFilmstrip() {
@@ -859,64 +1000,55 @@ function renderFilmstrip() {
   }
   filmstrip.dataset.dir = key;
   fillGen++; // инвалидируем старые запросы миниатюр
-  stopThumbObserver();
   thumbQueue = [];
-  thumbLoaded = 0;
-  hideThumbProgress();
-  thumbItems = [];
+  thumbScheduled.clear();
+  thumbUrls.clear();
   thumbEls.clear();
+  lastFilmstripKey = '';
+  hideThumbProgress();
+  ensureThumbTrack();
+  thumbTrack!.innerHTML = '';
   if (items.length < 2) {
-    filmstrip.innerHTML = '';
     filmstrip.classList.add('hidden');
     return;
   }
   filmstrip.classList.remove('hidden');
-  const hasIO = typeof IntersectionObserver !== 'undefined';
-  if (hasIO) {
-    thumbObserver = new IntersectionObserver(entries => {
-      for (const en of entries) {
-        if (!en.isIntersecting) continue;
-        const el = en.target as HTMLElement;
-        const path = el.dataset.path;
-        if (path) enqueueThumb(path, el);
-      }
-    }, { root: filmstrip, rootMargin: '240px' });
-  }
-  items.forEach((p, i) => {
-    const slot = document.createElement('div');
-    slot.className = 'thumb';
-    slot.dataset.idx = String(i);
-    slot.dataset.path = p;
-    slot.setAttribute('role', 'option');
-    slot.setAttribute('aria-label', baseOf(p));
-    slot.title = baseOf(p);
-    slot.addEventListener('click', () => {
-      stopSlideshow();
-      pos = Number(slot.dataset.idx);
-      updateCounter();
-      show(p);
-    });
-    thumbEls.set(p, slot);
-    thumbItems.push({ path: p, el: slot });
-    if (thumbObserver) thumbObserver.observe(slot);
-    else enqueueThumb(p, slot);
-  });
-  mountThumbs();
+  updateFilmstripWindow(true);
   syncFilmstripActive();
 }
 
-function syncFilmstripActive() {
-  const active = pos >= 0 ? items[pos] : undefined;
-  thumbEls.forEach((el, p) => {
-    const on = p === active;
-    el.classList.toggle('active', on);
-    el.setAttribute('aria-selected', on ? 'true' : 'false');
-  });
-  if (stripMode === 'carousel') {
-    mountThumbs();
-  } else if (active) {
-    thumbEls.get(active)?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+function scrollActiveThumbIntoView(): void {
+  if (pos < 0 || items.length < 2) return;
+  if (stripMode === 'strip') {
+    const step = 84;
+    const pad = 14;
+    const left = pad + pos * step;
+    const scrollLeft = filmstrip.scrollLeft;
+    const viewW = filmstrip.clientWidth;
+    if (left < scrollLeft + pad) filmstrip.scrollLeft = Math.max(0, left - pad);
+    else if (left + 76 > scrollLeft + viewW - pad) filmstrip.scrollLeft = left + 76 - viewW + pad;
+  } else if (stripMode === 'grid') {
+    const width = filmstrip.clientWidth || 800;
+    const cols = Math.max(1, Math.floor((width - 28 + 10) / 100));
+    const row = Math.floor(pos / cols);
+    const top = 10 + row * 100;
+    const scrollTop = filmstrip.scrollTop;
+    const viewH = filmstrip.clientHeight || 240;
+    if (top < scrollTop + 10) filmstrip.scrollTop = Math.max(0, top - 10);
+    else if (top + 90 > scrollTop + viewH - 10) filmstrip.scrollTop = top + 90 - viewH + 10;
   }
+}
+
+function syncFilmstripActive() {
+  if (items.length < 2) return;
+  if (stripMode === 'carousel') {
+    updateFilmstripWindow(true);
+    toggleActiveSlots();
+    return;
+  }
+  scrollActiveThumbIntoView();
+  updateFilmstripWindow(true);
+  toggleActiveSlots();
 }
 
 // --- панель EXIF ---
@@ -1458,6 +1590,24 @@ $('zoomActualBtn').addEventListener('click', () => {
 });
 
 applyStripMode();
+
+filmstrip.addEventListener('scroll', () => {
+  if (stripMode === 'carousel') return;
+  if (thumbRaf) return;
+  thumbRaf = requestAnimationFrame(() => {
+    thumbRaf = 0;
+    updateFilmstripWindow(false);
+  });
+}, { passive: true });
+if (typeof ResizeObserver !== 'undefined') {
+  const thumbResizeObserver = new ResizeObserver(() => {
+    if (items.length >= 2 && stripMode !== 'carousel') {
+      lastFilmstripKey = '';
+      updateFilmstripWindow(true);
+    }
+  });
+  thumbResizeObserver.observe(filmstrip);
+}
 
 // --- фильтр/сортировка и недавние папки ---
 const filterSel = $<HTMLSelectElement>('filterSel');

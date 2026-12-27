@@ -132,6 +132,41 @@ test('frames, filter/sort and recents/favorites', async ({ page }) => {
   await page.click('#recentClose');
 });
 
+test('large folder uses virtualized filmstrip in strip/grid/carousel', async ({ page }) => {
+  await page.evaluate(() => {
+    const mock = (window as unknown as { __mock: { files: string[] } }).__mock;
+    for (let i = 0; i < 400; i++) {
+      mock.files.push(`C:\\photos\\f${String(i).padStart(4, '0')}.heic`);
+    }
+  });
+  await page.click('#openBtn');
+  await expect(page.locator('#viewer')).toHaveClass(/loaded/);
+  await expect(page.locator('#counter')).toContainText('1 / 403');
+  const stripCount = await page.locator('.filmstrip .thumb').count();
+  expect(stripCount).toBeGreaterThan(0);
+  expect(stripCount).toBeLessThan(100);
+
+  await page.evaluate(() => {
+    const el = document.getElementById('filmstrip')!;
+    el.scrollLeft = 12000;
+    el.dispatchEvent(new Event('scroll'));
+  });
+  await page.waitForTimeout(200);
+  const scrolledIdxs = await page.locator('.filmstrip .thumb').evaluateAll(els => els.map(e => Number((e as HTMLElement).dataset.idx)));
+  expect(Math.max(...scrolledIdxs)).toBeGreaterThan(100);
+  expect(scrolledIdxs.length).toBeLessThan(100);
+
+  await page.click('#stripModeBtn'); // grid
+  await expect(page.locator('#filmstrip')).toHaveClass(/grid/);
+  const gridCount = await page.locator('.filmstrip .thumb').count();
+  expect(gridCount).toBeGreaterThan(0);
+  expect(gridCount).toBeLessThan(150);
+
+  await page.click('#stripModeBtn'); // carousel
+  await expect(page.locator('#filmstrip')).toHaveClass(/carousel/);
+  await expect(page.locator('.filmstrip .thumb')).toHaveCount(7);
+});
+
 test('diagnostics export from About dialog', async ({ page }) => {
   await page.click('#aboutBtn');
   await expect(page.locator('#aboutDlg')).toBeVisible();
