@@ -1,6 +1,7 @@
 import { applyI18n, t, setLang, getLang } from './i18n';
 import type { Key } from './i18n';
 import { formatExifValue } from './exifFormat';
+import { computeUpgradedView, shouldApplyUpgrade, type PendingFullSwap } from './imageSwap';
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
@@ -50,14 +51,7 @@ let frameLoadSeq = 0;
 let currentStamp = '';
 let shownKind: 'preview' | 'full' = 'preview';
 let fullUpgradeSeq = 0;
-interface PendingFullSwap {
-  mode: 'actual' | 'preserve';
-  scale: number;
-  panX: number;
-  panY: number;
-  oldW: number;
-  oldH: number;
-}
+let fallbackTried = false;
 let pendingFullSwap: PendingFullSwap | null = null;
 // slideshow: объявлено ДО syncA11y, иначе TDZ при старте модуля
 let slideTimer: number | undefined;
@@ -403,6 +397,7 @@ function applyNow(path: string, url: string, stamp: string, frame = 0) {
   currentFrame = frame;
   currentStamp = stamp;
   shownKind = 'preview';
+  fallbackTried = false;
   fullUpgradeSeq++;
   pendingFullSwap = null;
   if (pathChanged) {
@@ -460,6 +455,7 @@ function resetViewerState() {
   frameLoadSeq++;
   currentStamp = '';
   shownKind = 'preview';
+  fallbackTried = false;
   fullUpgradeSeq++;
   pendingFullSwap = null;
   syncFrameNav();
@@ -1048,7 +1044,7 @@ async function upgradeToFull(actual: boolean) {
   const seq = fullUpgradeSeq;
   try {
     const url = await getImage(path, stamp, 'full', false, frame);
-    if (seq !== fullUpgradeSeq || path !== currentPath || frame !== currentFrame) return;
+    if (!shouldApplyUpgrade(seq, fullUpgradeSeq, path, currentPath, frame, currentFrame)) return;
     if ((shownKind as string) === 'full') return;
     pendingFullSwap = {
       mode: actual ? 'actual' : 'preserve',
@@ -1072,34 +1068,50 @@ function toggleFullscreen() {
 }
 
 new ResizeObserver(computeFit).observe(stage);
+viewer.addEventListener('error', () => {
+  if (!viewer.getAttribute('src')) return;
+  hideSpinner();
+  stopSpinnerClock();
+  viewer.classList.remove('loaded');
+  if (shownKind === 'preview' && !fallbackTried && currentPath && currentStamp) {
+    fallbackTried = true;
+    const path = currentPath;
+    const stamp = currentStamp;
+    const frame = currentFrame;
+    const seq = fullUpgradeSeq;
+    void getImage(path, stamp, 'full', false, frame)
+      .then(url => {
+        if (seq !== fullUpgradeSeq || path !== currentPath || frame !== currentFrame) return;
+        shownKind = 'full';
+        pendingFullSwap = null;
+        viewer.src = url;
+      })
+      .catch(() => showError(t('error.imageLoadFailed')));
+    return;
+  }
+  showError(t('error.imageLoadFailed'));
+});
 viewer.addEventListener('load', () => {
   viewer.classList.add('loaded');
   imgW = viewer.naturalWidth;
   imgH = viewer.naturalHeight;
   const swap = pendingFullSwap;
   pendingFullSwap = null;
-  if (swap && swap.oldW > 0 && swap.oldH > 0) {
-    const r = stage.getBoundingClientRect();
-    fitScale = Math.min(r.width / imgW, r.height / imgH);
-    if (swap.mode === 'actual') {
-      mode = 'custom';
-      scale = 1;
-      panX = 0;
-      panY = 0;
-    } else {
-      const ratio = imgW / swap.oldW;
-      mode = 'custom';
-      scale = Math.min(Math.max(swap.scale / ratio, fitScale * 0.25), 32);
-      panX = swap.panX;
-      panY = swap.panY;
-    }
-    scheduleApply();
-    return;
+  const r = stage.getBoundingClientRect();
+  const next = computeUpgradedView(swap, imgW, imgH, r.width, r.height);
+  fitScale = next.fitScale;
+  if (swap) {
+    mode = next.mode;
+    scale = next.scale;
+    panX = next.panX;
+    panY = next.panY;
+  } else {
+    mode = 'fit';
+    scale = fitScale;
+    panX = 0;
+    panY = 0;
   }
-  mode = 'fit';
-  panX = 0;
-  panY = 0;
-  computeFit();
+  scheduleApply();
 });
 stage.addEventListener('wheel', e => {
   if (!imgW || inControls(e)) return;
