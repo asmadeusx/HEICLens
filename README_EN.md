@@ -27,6 +27,7 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 - **Context menu** — right-click the photo: save JPG, rotate 90°, copy path, show in Explorer, move to Recycle Bin.
 - **Order & folders** — format filter and sorting, recent/favorite folders, folder auto-refresh and `F5`.
 - **EXIF panel** — camera, date, exposure, lens, color profile, container frame count; localized labels, formatting, copy properties, search and Main-only mode.
+- **Diagnostics** — export a report from About (version, OS, WebView2, Health, cache sizes) and optional error log in `.cache/heiclens.log`.
 - **Save as JPG** — export the current frame via the system dialog.
 - **Settings** — JPEG quality, cache limit, purge on exit, follow-system theme, slideshow interval.
 - **Themes & languages** — dark / light / system, RU / EN on the fly.
@@ -66,6 +67,7 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 - The WebView2 profile (theme, language, strip mode) lives in `.cache\webview` — fully portable, no traces in `%APPDATA%`.
 - With purge-on-exit enabled, JPGs are removed on close; thumbnails survive (names embed mtime, so they can't go stale) — the strip is instant from the second session.
 - Thumbnails and previews count toward the cache limit and are evicted by TTL (7 days) / LRU; the limit is enforced right after conversion. Entries older than 7 days and over-limit entries are trimmed automatically.
+- Optional error log (off by default) is written to `.cache/heiclens.log` and rotated at >512 KB.
 - No telemetry. The only network request is the GitHub update check.
 
 ## Requirements

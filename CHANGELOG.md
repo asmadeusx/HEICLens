@@ -2,6 +2,19 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/), версии — [SemVer](https://semver.org/).
 
+## [1.5.0] - 2026-12-27
+
+### Added
+- Кэширование ассетов: `ETag`, `Last-Modified`/304 и `Cache-Control: private, max-age=31536000, immutable` для `/__img/...`; в URL полного JPG добавлен `?q=<качество>`, чтобы смена качества не отдавала старый файл.
+- Отмена активной фоновой конвертации/превью (`context.CancelFunc` в `conversionGate`, `magick.ConvertFrameContext`/`PreviewContext`, `ErrCanceled`) при foreground-запросе.
+- Виртуализация ленты миниатюр: strip/grid рендерят только видимый диапазон + overscan с позиционированием в `.filmstrip-track`, carousel — 7 слотов; кэш URL миниатюр и переиспользование при скролле; ResizeObserver/scroll-обработчики.
+- Экспорт диагностики из «О программе» (`ExportDiagnostics`/`DiagnosticsText`: версия, Go runtime, ОС, WebView2, Health, настройки без `last.path`, размеры кэша, хвост лога) и опциональный лог ошибок `.cache/heiclens.log` с ротацией >512 КБ (настройка в диалоге).
+- Анализ рентабельности замены движка (heif-convert/DLL-сборка ImageMagick) — см. описание релиза/обсуждение.
+
+### Changed
+- `Settings`/валидация и UI поддерживают `log.enabled`.
+- E2E: 10 сценариев (добавлены виртуализация 403 файлов и экспорт диагностики).
+
 ## [1.4.0] - 2026-12-27
 
 ### Added
