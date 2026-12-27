@@ -32,7 +32,7 @@ func TestOpenHEICEndToEnd(t *testing.T) {
 		t.Fatalf("bad result: %+v", res)
 	}
 
-	url, err := app.GetImage(src, 0)
+	url, err := app.GetImage(src, 0, 0)
 	if err != nil || url == "" {
 		t.Fatalf("GetImage: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestGetPreviewURL(t *testing.T) {
 	}
 	app := NewApp(t.TempDir())
 	defer app.shutdown(context.Background())
-	url, err := app.GetPreview(src, 0)
+	url, err := app.GetPreview(src, 0, 0)
 	if err != nil || url == "" {
 		t.Fatalf("GetPreview: url=%q err=%v", url, err)
 	}

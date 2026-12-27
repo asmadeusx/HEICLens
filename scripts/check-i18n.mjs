@@ -33,6 +33,8 @@ function usedKeysFromHtml(file) {
   const html = fs.readFileSync(file, 'utf8');
   const keys = new Set();
   for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) keys.add(m[1]);
+  for (const m of html.matchAll(/data-i18n-placeholder="([^"]+)"/g)) keys.add(m[1]);
+  for (const m of html.matchAll(/data-i18n-alt="([^"]+)"/g)) keys.add(m[1]);
   return keys;
 }
 

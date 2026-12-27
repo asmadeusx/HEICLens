@@ -14,6 +14,7 @@
       <h1>HEICLens</h1>
     </div>
     <div class="header-actions">
+      <button id="recentBtn" class="icon-btn" title="">🗂</button>
       <button id="themeToggle" class="icon-btn" title="">☀</button>
       <div class="lang-switch" role="group" aria-label="Language">
         <button class="flag-btn" data-lang="ru" title="Русский" aria-label="Русский">
@@ -69,6 +70,17 @@
       <button id="prevBtn" class="nav-btn">‹</button>
       <span id="counter"></span>
       <button id="nextBtn" class="nav-btn">›</button>
+      <select id="filterSel" class="mini-select" title="">
+        <option value="all" data-i18n="filter.all">Все</option>
+        <option value="heic" data-i18n="filter.heic">HEIC/HEIF</option>
+        <option value="avif" data-i18n="filter.avif">AVIF</option>
+        <option value="webp" data-i18n="filter.webp">WEBP</option>
+      </select>
+      <select id="sortSel" class="mini-select" title="">
+        <option value="name-asc" data-i18n="sort.nameAsc">А → Я</option>
+        <option value="name-desc" data-i18n="sort.nameDesc">Я → А</option>
+        <option value="type" data-i18n="sort.type">По формату</option>
+      </select>
       <button id="saveBtn" data-i18n="save.btn">Сохранить как JPG…</button>
     </div>
   </main>
@@ -76,8 +88,13 @@
   <aside id="exifPanel" class="exif-panel" aria-label="Свойства">
     <div class="exif-head">
       <span data-i18n="exif.title">Свойства</span>
-      <button id="exifClose" class="toast-close" aria-label="Закрыть">✕</button>
+      <div class="exif-actions">
+        <button id="exifMainBtn" class="mini-btn" data-i18n="exif.mainOnly">Основные</button>
+        <button id="exifCopyBtn" class="mini-btn" data-i18n="exif.copy">Копировать</button>
+        <button id="exifClose" class="toast-close" aria-label="Закрыть">✕</button>
+      </div>
     </div>
+    <input id="exifFilter" class="exif-filter" type="search" data-i18n-placeholder="exif.filter" placeholder="Фильтр свойств…" />
     <dl id="exifList" class="exif-list"></dl>
     <p id="exifEmpty" class="exif-empty hidden" data-i18n="exif.empty">Нет данных EXIF</p>
   </aside>
@@ -90,14 +107,25 @@
 
   <div id="ctxMenu" class="ctx-menu hidden" role="menu">
     <button id="ctxSave" data-i18n="save.btn" role="menuitem">Сохранить как JPG…</button>
+    <button id="ctxRotate" data-i18n="ctx.rotate" role="menuitem">Повернуть на 90°</button>
     <button id="ctxCopy" data-i18n="ctx.copyPath" role="menuitem">Скопировать путь</button>
     <button id="ctxExplorer" data-i18n="ctx.showInExplorer" role="menuitem">Показать в проводнике</button>
+    <button id="ctxDelete" class="danger" data-i18n="ctx.delete" role="menuitem">Удалить в корзину…</button>
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite">
     <div class="toast-pill"><span id="toastMsg"></span></div>
     <button id="toastClose" class="toast-close" aria-label="Закрыть уведомление">✕</button>
   </div>
+
+  <dialog id="recentDlg">
+    <h3 data-i18n="recent.title">Папки</h3>
+    <p class="recent-sub" data-i18n="recent.favorites">Избранное</p>
+    <div id="favList" class="recent-list"></div>
+    <p class="recent-sub" data-i18n="recent.recent">Недавние</p>
+    <div id="recentList" class="recent-list"></div>
+    <div class="dlg-actions"><span></span><button id="recentClose">✕</button></div>
+  </dialog>
 
   <dialog id="updateDlg">
     <h3><span data-i18n="update.available"></span>: <span id="dlgLatest"></span></h3>

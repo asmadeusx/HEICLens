@@ -5,7 +5,7 @@ import { computeUpgradedView, shouldApplyUpgrade, type PendingFullSwap } from '.
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetPreview, GetPreviewPrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health, CopyPath, OpenInExplorer, WatchFolder } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetPreview, GetPreviewPrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health, CopyPath, CopyText, OpenInExplorer, WatchFolder, DeleteFile } from '../wailsjs/go/main/App';
 import { OnFileDrop, EventsOn } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -37,6 +37,13 @@ const frameCounter = $('frameCounter');
 
 // --- состояние навигации ---
 let items: string[] = [];
+let allItems: string[] = [];
+type FormatFilter = 'all' | 'heic' | 'avif' | 'webp';
+type SortMode = 'name-asc' | 'name-desc' | 'type';
+const storedFilter = localStorage.getItem('heiclens.filter');
+let formatFilter: FormatFilter = storedFilter === 'heic' || storedFilter === 'avif' || storedFilter === 'webp' ? storedFilter : 'all';
+const storedSort = localStorage.getItem('heiclens.sort');
+let sortMode: SortMode = storedSort === 'name-desc' || storedSort === 'type' ? storedSort : 'name-asc';
 let itemsDir = '';
 let itemsSig = '';
 let listRev = 0;
@@ -45,6 +52,7 @@ let pos = -1;
 let currentPath: string | null = null;
 let openSeq = 0;
 let currentFrame = 0;
+let currentRotation = 0;
 let frameCount = 1;
 let framesPath = '';
 let frameLoadSeq = 0;
@@ -155,6 +163,14 @@ function syncA11y() {
   $('nextFrameBtn').title = t('frame.next');
   $('prevFrameBtn').setAttribute('aria-label', t('frame.prev'));
   $('nextFrameBtn').setAttribute('aria-label', t('frame.next'));
+  $('recentBtn').title = t('recent.title');
+  $('recentBtn').setAttribute('aria-label', t('recent.title'));
+  const fs = $<HTMLSelectElement>('filterSel');
+  const ss = $<HTMLSelectElement>('sortSel');
+  fs.title = t('filter.title');
+  fs.setAttribute('aria-label', t('filter.title'));
+  ss.title = t('sort.title');
+  ss.setAttribute('aria-label', t('sort.title'));
 
   const STRIP_MODE_TITLES: Record<StripMode, string> = {
   strip: t('filmstrip.mode.strip'),
@@ -206,13 +222,151 @@ async function fetchItems(path: string): Promise<DirListing> {
   return { dir, items: list, sig: dir + '\n' + list.join('\n') };
 }
 
+function extOfPath(p: string): string {
+  const i = p.lastIndexOf('.');
+  return i >= 0 ? p.slice(i + 1).toLowerCase() : '';
+}
+
+function rebuildVisibleItems(): void {
+  let list = [...allItems];
+  if (formatFilter !== 'all') {
+    list = list.filter(p => {
+      const ext = extOfPath(p);
+      if (formatFilter === 'heic') return ext === 'heic' || ext === 'heif';
+      return ext === formatFilter;
+    });
+  }
+  list.sort((a, b) => {
+    const ea = extOfPath(a);
+    const eb = extOfPath(b);
+    if (sortMode === 'type' && ea !== eb) return ea.localeCompare(eb);
+    const cmp = baseOf(a).toLowerCase().localeCompare(baseOf(b).toLowerCase(), undefined, { numeric: true });
+    return sortMode === 'name-desc' ? -cmp : cmp;
+  });
+  items = list;
+}
+
 function applyItems(next: DirListing): void {
-  items = next.items;
+  allItems = next.items;
   itemsDir = next.dir;
   if (next.sig !== itemsSig) {
     itemsSig = next.sig;
     listRev++;
   }
+  rebuildVisibleItems();
+}
+
+const RECENT_KEY = 'heiclens.recentDirs';
+const FAV_KEY = 'heiclens.favDirs';
+function readDirList(key: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
+  } catch { return []; }
+}
+let recentDirs = readDirList(RECENT_KEY);
+let favDirs = readDirList(FAV_KEY);
+function saveDirLists(): void {
+  localStorage.setItem(RECENT_KEY, JSON.stringify(recentDirs));
+  localStorage.setItem(FAV_KEY, JSON.stringify(favDirs));
+}
+function rememberDir(dir: string): void {
+  if (!dir) return;
+  recentDirs = [dir, ...recentDirs.filter(d => !samePath(d, dir))].slice(0, 10);
+  saveDirLists();
+}
+function isFavDir(dir: string): boolean {
+  return favDirs.some(d => samePath(d, dir));
+}
+function dirDisplayName(p: string): string {
+  const s = p.replace(/[\\/]+$/, '');
+  const i = Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/'));
+  return i >= 0 ? s.slice(i + 1) : s;
+}
+function renderDirRow(dir: string): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'recent-row';
+  const openBtn = document.createElement('button');
+  openBtn.type = 'button';
+  openBtn.className = 'recent-open';
+  const name = document.createElement('span');
+  name.className = 'recent-name';
+  name.textContent = dirDisplayName(dir) || dir;
+  const pathEl = document.createElement('span');
+  pathEl.className = 'recent-path';
+  pathEl.textContent = dir;
+  openBtn.append(name, pathEl);
+  openBtn.addEventListener('click', () => {
+    ($('recentDlg') as HTMLDialogElement).close();
+    void open(dir);
+  });
+  const star = document.createElement('button');
+  star.type = 'button';
+  const fav = isFavDir(dir);
+  star.className = `recent-star${fav ? ' active' : ''}`;
+  star.textContent = fav ? '★' : '☆';
+  star.title = t(fav ? 'recent.favRemove' : 'recent.favAdd');
+  star.setAttribute('aria-label', star.title);
+  star.addEventListener('click', e => {
+    e.stopPropagation();
+    if (isFavDir(dir)) favDirs = favDirs.filter(d => !samePath(d, dir));
+    else favDirs = [dir, ...favDirs];
+    saveDirLists();
+    renderRecentDialog();
+  });
+  row.append(openBtn, star);
+  return row;
+}
+function renderRecentDialog(): void {
+  const favList = $('favList');
+  const recentList = $('recentList');
+  favList.innerHTML = '';
+  recentList.innerHTML = '';
+  if (!favDirs.length) {
+    const p = document.createElement('p');
+    p.className = 'recent-path';
+    p.textContent = t('recent.empty');
+    favList.appendChild(p);
+  } else {
+    favDirs.forEach(d => favList.appendChild(renderDirRow(d)));
+  }
+  const recent = recentDirs.filter(d => !isFavDir(d));
+  if (!recent.length) {
+    const p = document.createElement('p');
+    p.className = 'recent-path';
+    p.textContent = t('recent.empty');
+    recentList.appendChild(p);
+  } else {
+    recent.forEach(d => recentList.appendChild(renderDirRow(d)));
+  }
+}
+
+function applyViewControls(): void {
+  const prevPath = currentPath;
+  rebuildVisibleItems();
+  if (prevPath) {
+    const idx = items.findIndex(p => samePath(p, prevPath));
+    if (idx >= 0) {
+      pos = idx;
+      updateCounter();
+    } else if (items.length) {
+      pos = 0;
+      updateCounter();
+      show(items[0]);
+    } else {
+      pos = -1;
+      resetViewerState();
+    }
+  } else if (items.length) {
+    pos = 0;
+    updateCounter();
+    show(items[0]);
+  } else {
+    pos = -1;
+  }
+  filmstrip.dataset.dir = '';
+  renderFilmstrip();
+  syncFilmstripActive();
 }
 
 // --- кэш изображений (LRU на 8), ключ = путь + mtime/размер файла ---
@@ -222,8 +376,8 @@ let imgEpoch = 0;
 
 type ImageKind = 'preview' | 'full';
 
-function cacheKey(path: string, stamp: string, frame: number, kind: ImageKind): string {
-  return `${path}|${stamp}|f${frame}|${kind}`;
+function cacheKey(path: string, stamp: string, frame: number, kind: ImageKind, rotation: number): string {
+  return `${path}|${stamp}|f${frame}|r${rotation}|${kind}`;
 }
 
 function invalidateImageCache(): void {
@@ -232,22 +386,22 @@ function invalidateImageCache(): void {
   imgPending.clear();
 }
 
-function getImage(path: string, stamp: string, kind: ImageKind, background = false, frame = 0): Promise<string> {
-  const key = cacheKey(path, stamp, frame, kind);
+function getImage(path: string, stamp: string, kind: ImageKind, background = false, frame = 0, rotation = 0): Promise<string> {
+  const key = cacheKey(path, stamp, frame, kind, rotation);
   const hit = imgCache.get(key);
   if (hit) return Promise.resolve(hit);
   const pending = imgPending.get(key);
   if (pending) {
     if (background) return pending;
     // Фоновый prefetch мог быть отменён/пропущен — повторяем как foreground.
-    return pending.catch(() => getImage(path, stamp, kind, false, frame));
+    return pending.catch(() => getImage(path, stamp, kind, false, frame, rotation));
   }
   const epoch = imgEpoch;
   const req = background
     ? GetPreviewPrefetch(path)
     : kind === 'preview'
-      ? GetPreview(path, frame)
-      : GetImage(path, frame);
+      ? GetPreview(path, frame, rotation)
+      : GetImage(path, frame, rotation);
   let p: Promise<string>;
   p = req
     .then(url => {
@@ -269,7 +423,7 @@ function getImage(path: string, stamp: string, kind: ImageKind, background = fal
 function warm(path: string | undefined) {
   if (!path) return;
   void GetFileStamp(path)
-    .then(stamp => getImage(path, stamp, 'preview', true, 0))
+    .then(stamp => getImage(path, stamp, 'preview', true, 0, 0))
     .catch(() => {});
 }
 
@@ -327,7 +481,7 @@ $('openBtn').addEventListener('click', async () => {
 $('saveBtn').addEventListener('click', async () => {
   if (!currentPath) return;
   try {
-    const dest = await SaveJPG(currentPath, currentFrame);
+    const dest = await SaveJPG(currentPath, currentFrame, currentRotation);
     if (dest) showToast(t('save.done') + dest, 'ok');
   } catch (e) {
     showError(localizeError(e));
@@ -389,13 +543,20 @@ function stepFrame(delta: number) {
   if (!currentPath || frameCount <= 1) return;
   stopSlideshow();
   const next = (((currentFrame + delta) % frameCount) + frameCount) % frameCount;
-  show(currentPath, next);
+  show(currentPath, next, currentRotation);
 }
 
-function applyNow(path: string, url: string, stamp: string, frame = 0) {
+function rotateCurrent() {
+  if (!currentPath) return;
+  stopSlideshow();
+  show(currentPath, currentFrame, (currentRotation + 90) % 360);
+}
+
+function applyNow(path: string, url: string, stamp: string, frame = 0, rotation = 0) {
   const pathChanged = path !== framesPath;
   currentPath = path;
   currentFrame = frame;
+  currentRotation = ((rotation % 360) + 360) % 360;
   currentStamp = stamp;
   shownKind = 'preview';
   fallbackTried = false;
@@ -453,6 +614,7 @@ function resetViewerState() {
   framesPath = '';
   frameCount = 1;
   currentFrame = 0;
+  currentRotation = 0;
   frameLoadSeq++;
   currentStamp = '';
   shownKind = 'preview';
@@ -489,9 +651,11 @@ function restoreAfterShowError() {
   syncFilmstripActive();
 }
 
-function show(path: string, frame = 0) {
+function show(path: string, frame = 0, rotation = 0) {
   if (!path) return;
   const seq = ++openSeq;
+  fullUpgradeSeq++;
+  pendingFullSwap = null;
   showSpinnerDelayed();
   startSpinnerClock();
   const guard = window.setTimeout(() => {
@@ -503,10 +667,10 @@ function show(path: string, frame = 0) {
     showError(t('error.openTimeout'));
   }, OPEN_TIMEOUT_MS);
   GetFileStamp(path)
-    .then(stamp => getImage(path, stamp, 'preview', false, frame).then(url => ({ stamp, url })))
+    .then(stamp => getImage(path, stamp, 'preview', false, frame, rotation).then(url => ({ stamp, url })))
     .then(({ stamp, url }) => {
       if (seq !== openSeq) return;
-      applyNow(path, url, stamp, frame);
+      applyNow(path, url, stamp, frame, rotation);
       scheduleMeta(path);
     })
     .catch(e => {
@@ -534,7 +698,7 @@ async function refreshFolder(reportErrors = false): Promise<void> {
   if (!itemsDir) return;
   try {
     const next = await fetchItems(itemsDir);
-    if (next.sig === itemsSig && next.items.length === items.length) return;
+    if (next.sig === itemsSig && next.items.length === allItems.length) return;
     const prevPath = currentPath;
     const prevPos = pos;
     applyItems(next);
@@ -587,8 +751,24 @@ async function open(path: string) {
       return;
     }
     applyItems(next);
-    pos = nextPos >= 0 ? nextPos : 0; // drop папки → первый файл
+    rememberDir(itemsDir);
+    if (!items.length && allItems.length) {
+      formatFilter = 'all';
+      localStorage.setItem('heiclens.filter', 'all');
+      $<HTMLSelectElement>('filterSel').value = 'all';
+      rebuildVisibleItems();
+    }
+    let visiblePos = nextPos >= 0 ? items.findIndex(p => samePath(p, path)) : -1;
+    if (nextPos >= 0 && visiblePos < 0) {
+      formatFilter = 'all';
+      localStorage.setItem('heiclens.filter', 'all');
+      $<HTMLSelectElement>('filterSel').value = 'all';
+      rebuildVisibleItems();
+      visiblePos = items.findIndex(p => samePath(p, path));
+    }
+    pos = visiblePos >= 0 ? visiblePos : 0; // drop папки → первый файл
     updateCounter();
+    filmstrip.dataset.dir = '';
     renderFilmstrip();
     void WatchFolder(itemsDir).catch(() => {});
     show(items[pos]);
@@ -773,6 +953,17 @@ const EXIF_LABELS: Record<string, Key> = {
   LivePhoto: 'exif.LivePhoto',
 };
 
+const EXIF_MAIN_KEYS = new Set([
+  'Geometry', 'Frames', 'Make', 'Model', 'Software', 'DateTimeOriginal', 'Orientation',
+  'LensModel', 'FNumber', 'ExposureTime', 'ISO', 'ISOSpeedRatings', 'FocalLength',
+  'FocalLengthIn35mmFilm', 'Flash', 'ColorSpace', 'LivePhoto',
+]);
+
+interface ExifRow { key: string; label: string; value: string; }
+let exifRows: ExifRow[] = [];
+let exifLiveVideo = '';
+let exifMainOnly = localStorage.getItem('heiclens.exifMain') === '1';
+
 const EXIF_ORIENTATION: Record<string, Key> = {
   '1': 'exif.orientation.1',
   '2': 'exif.orientation.2',
@@ -810,9 +1001,12 @@ function closeExifPanel() {
 async function refreshExif() {
   if (!exifPanel.classList.contains('open')) return;
   const seq = ++exifSeq;
+  exifRows = [];
   exifList.innerHTML = '';
   const empty = $('exifEmpty');
   empty.classList.add('hidden');
+  $('exifMainBtn').textContent = t(exifMainOnly ? 'exif.allFields' : 'exif.mainOnly');
+  $('exifMainBtn').classList.toggle('active', exifMainOnly);
   const path = currentPath;
   if (!path) {
     empty.classList.remove('hidden');
@@ -834,6 +1028,7 @@ async function refreshExif() {
   if (seq !== exifSeq || path !== currentPath) return;
   if (frames > 1) m['Frames'] = String(frames);
   if (video) m['LivePhoto'] = baseOf(video);
+  exifLiveVideo = video;
   const order = [
     'Geometry', 'Frames', 'Make', 'Model', 'Software', 'DateTimeOriginal', 'OffsetTimeOriginal',
     'Orientation', 'XResolution', 'YResolution', 'LensMake', 'LensModel', 'FNumber', 'ExposureTime',
@@ -841,21 +1036,68 @@ async function refreshExif() {
     'FocalLength', 'FocalLengthIn35mmFilm', 'ColorSpace', 'BitsPerSample', 'LivePhoto',
   ];
   const keys = [...new Set([...order.filter(k => m[k]), ...Object.keys(m)])];
-  if (!keys.length) {
+  exifRows = keys.map(k => {
+    const labelKey = EXIF_LABELS[k];
+    return { key: k, label: labelKey ? t(labelKey) : k, value: formatExifDisplay(k, m[k]) };
+  });
+  renderExifRows();
+}
+
+function renderExifRows() {
+  const empty = $('exifEmpty');
+  exifList.innerHTML = '';
+  const query = ($('exifFilter') as HTMLInputElement).value.trim().toLowerCase();
+  const rows = exifRows.filter(r =>
+    (!exifMainOnly || EXIF_MAIN_KEYS.has(r.key)) &&
+    (!query || r.label.toLowerCase().includes(query) || r.value.toLowerCase().includes(query) || r.key.toLowerCase().includes(query)),
+  );
+  if (!rows.length) {
     empty.classList.remove('hidden');
     return;
   }
-  for (const k of keys) {
+  empty.classList.add('hidden');
+  for (const r of rows) {
     const row = document.createElement('div');
     const dt = document.createElement('dt');
-    const label = EXIF_LABELS[k];
-    dt.textContent = label ? t(label) : k;
+    dt.textContent = r.label;
     const dd = document.createElement('dd');
-    dd.textContent = formatExifDisplay(k, m[k]);
+    dd.textContent = r.value;
+    if (r.key === 'LivePhoto') {
+      dd.classList.add('clickable');
+      dd.title = t('live.hint');
+      dd.addEventListener('click', async () => {
+        if (!exifLiveVideo) return;
+        try {
+          await OpenWithSystem(exifLiveVideo);
+          showToast(t('live.opened') + baseOf(exifLiveVideo), 'ok');
+        } catch (e) {
+          showError(localizeError(e));
+        }
+      });
+    }
     row.append(dt, dd);
     exifList.appendChild(row);
   }
 }
+
+$('exifFilter').addEventListener('input', renderExifRows);
+$('exifMainBtn').addEventListener('click', () => {
+  exifMainOnly = !exifMainOnly;
+  localStorage.setItem('heiclens.exifMain', exifMainOnly ? '1' : '0');
+  $('exifMainBtn').textContent = t(exifMainOnly ? 'exif.allFields' : 'exif.mainOnly');
+  $('exifMainBtn').classList.toggle('active', exifMainOnly);
+  renderExifRows();
+});
+$('exifCopyBtn').addEventListener('click', async () => {
+  if (!exifRows.length) return;
+  const text = exifRows.map(r => `${r.label}: ${r.value}`).join('\n');
+  try {
+    await CopyText(text);
+    showToast(t('exif.copied'), 'ok');
+  } catch (e) {
+    showError(localizeError(e));
+  }
+});
 $('exifBtn').addEventListener('click', () => {
   exifPanel.classList.toggle('open');
   if (exifPanel.classList.contains('open')) {
@@ -923,6 +1165,22 @@ $('ctxExplorer').addEventListener('click', async () => {
     showError(localizeError(e));
   }
 });
+$('ctxRotate').addEventListener('click', () => {
+  hideContextMenu();
+  rotateCurrent();
+});
+$('ctxDelete').addEventListener('click', async () => {
+  hideContextMenu();
+  if (!currentPath) return;
+  if (!window.confirm(t('delete.confirm'))) return;
+  try {
+    await DeleteFile(currentPath);
+    showToast(t('delete.done'), 'ok');
+    await refreshFolder(true);
+  } catch (e) {
+    showError(localizeError(e));
+  }
+});
 
 // --- удержание стрелок ---
 const STEP_MIN_MS = 90;
@@ -969,6 +1227,7 @@ document.addEventListener('keydown', e => {
   // Space/Enter на сфокусированной кнопке/ссылке должны активировать её, а не листать кадры.
   if ((e.key === ' ' || e.key === 'Enter') && target?.closest?.('button, a, summary, [role="button"]')) return;
   if (e.key === 'F5') { e.preventDefault(); void refreshFolder(true); return; }
+  if (e.code === 'KeyR') { e.preventDefault(); rotateCurrent(); return; }
   if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
   if (e.code === 'KeyV') { e.preventDefault(); cycleStripMode(); return; }
   if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) stopSlideshow();
@@ -1078,7 +1337,7 @@ async function upgradeToFull(actual: boolean) {
   const frame = currentFrame;
   const seq = fullUpgradeSeq;
   try {
-    const url = await getImage(path, stamp, 'full', false, frame);
+    const url = await getImage(path, stamp, 'full', false, frame, currentRotation);
     if (!shouldApplyUpgrade(seq, fullUpgradeSeq, path, currentPath, frame, currentFrame)) return;
     if ((shownKind as string) === 'full') return;
     pendingFullSwap = {
@@ -1114,7 +1373,7 @@ viewer.addEventListener('error', () => {
     const stamp = currentStamp;
     const frame = currentFrame;
     const seq = fullUpgradeSeq;
-    void getImage(path, stamp, 'full', false, frame)
+    void getImage(path, stamp, 'full', false, frame, currentRotation)
       .then(url => {
         if (seq !== fullUpgradeSeq || path !== currentPath || frame !== currentFrame) return;
         shownKind = 'full';
@@ -1199,6 +1458,27 @@ $('zoomActualBtn').addEventListener('click', () => {
 });
 
 applyStripMode();
+
+// --- фильтр/сортировка и недавние папки ---
+const filterSel = $<HTMLSelectElement>('filterSel');
+const sortSel = $<HTMLSelectElement>('sortSel');
+filterSel.value = formatFilter;
+sortSel.value = sortMode;
+filterSel.addEventListener('change', () => {
+  formatFilter = filterSel.value as FormatFilter;
+  localStorage.setItem('heiclens.filter', formatFilter);
+  applyViewControls();
+});
+sortSel.addEventListener('change', () => {
+  sortMode = sortSel.value as SortMode;
+  localStorage.setItem('heiclens.sort', sortMode);
+  applyViewControls();
+});
+$('recentBtn').addEventListener('click', () => {
+  renderRecentDialog();
+  ($('recentDlg') as HTMLDialogElement).showModal();
+});
+$('recentClose').addEventListener('click', () => ($('recentDlg') as HTMLDialogElement).close());
 
 // --- проверка окружения (кэш/движок) ---
 void (async () => {

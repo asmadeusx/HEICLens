@@ -247,6 +247,9 @@ func TestCopyPathAndExplorerValidation(t *testing.T) {
 	if err := app.CopyPath(""); err == nil {
 		t.Fatal("empty path must fail")
 	}
+	if err := app.CopyText(""); err == nil {
+		t.Fatal("empty text must fail")
+	}
 	if err := app.OpenInExplorer(filepath.Join(dir, "missing.heic")); err == nil {
 		t.Fatal("missing path must fail")
 	}
@@ -323,6 +326,18 @@ func TestDirFingerprintAndWatchFolder(t *testing.T) {
 	}
 	if err := app.WatchFolder(filepath.Join(dir, "missing")); err == nil {
 		t.Fatal("missing dir must fail")
+	}
+}
+
+func TestDeleteFileValidation(t *testing.T) {
+	dir := t.TempDir()
+	app := NewApp(dir)
+	defer app.shutdown(context.Background())
+	if err := app.DeleteFile(filepath.Join(dir, "missing.heic")); err == nil {
+		t.Fatal("missing file must fail")
+	}
+	if err := app.DeleteFile(dir); err == nil {
+		t.Fatal("directory must fail")
 	}
 }
 

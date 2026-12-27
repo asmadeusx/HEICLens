@@ -30,8 +30,11 @@ func TestConvertHEIC(t *testing.T) {
 	if fi, err := os.Stat(dst); err != nil || fi.Size() == 0 {
 		t.Fatalf("converted file missing/empty: %v", err)
 	}
-	if err := Preview(mp, src, filepath.Join(t.TempDir(), "preview.jpg"), 0); err != nil {
+	if err := Preview(mp, src, filepath.Join(t.TempDir(), "preview.jpg"), 0, 0); err != nil {
 		t.Fatalf("preview: %v", err)
+	}
+	if err := ConvertFrame(mp, src, filepath.Join(t.TempDir(), "rot.jpg"), 80, 0, 90); err != nil {
+		t.Fatalf("convert rotated: %v", err)
 	}
 }
 

@@ -16,6 +16,7 @@ export function localizeError(raw: unknown): string {
     'error.dirListFailed',
     'error.copyFailed',
     'error.explorerFailed',
+    'error.deleteFailed',
   ] as const;
   const key = known.find(k => k === ('error.' + code));
   return key ? t(key) : msg;

@@ -63,22 +63,33 @@ func HasHEIC(magickPath string) bool {
 // Convert декодирует первый кадр HEIC/HEIF/AVIF в JPEG с качеством quality (1..100).
 // quality вне диапазона = 80 по умолчанию (как в настройках приложения).
 func Convert(mp, src, dst string, quality int) error {
-	return ConvertFrame(mp, src, dst, quality, 0)
+	return ConvertFrame(mp, src, dst, quality, 0, 0)
 }
 
-// ConvertFrame декодирует указанный кадр контейнера (0-based) в JPEG.
-func ConvertFrame(mp, src, dst string, quality, frame int) error {
+// ConvertFrame декодирует указанный кадр контейнера (0-based) в JPEG
+// с опциональным поворотом на rotation градусов (0/90/180/270).
+func ConvertFrame(mp, src, dst string, quality, frame, rotation int) error {
 	if quality <= 0 || quality > 100 {
 		quality = 80
 	}
 	if frame < 0 {
 		frame = 0
 	}
+	rotation = normalizeRotation(rotation)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
+	args := []string{
+		fmt.Sprintf("%s[%d]", src, frame),
+		"-auto-orient",
+		"-colorspace", "sRGB",
+	}
+	if rotation != 0 {
+		args = append(args, "-rotate", strconv.Itoa(rotation))
+	}
+	args = append(args, "-quality", strconv.Itoa(quality), dst)
 	// -auto-orient: применяем Orientation из EXIF (iPhone часто ставит 6/8)
 	// -colorspace sRGB: конвертируем Display P3 → sRGB для корректных цветов на всех дисплеях
-	cmd := exec.CommandContext(ctx, mp, fmt.Sprintf("%s[%d]", src, frame), "-auto-orient", "-colorspace", "sRGB", "-quality", strconv.Itoa(quality), dst)
+	cmd := exec.CommandContext(ctx, mp, args...)
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -87,14 +98,37 @@ func ConvertFrame(mp, src, dst string, quality, frame int) error {
 	return nil
 }
 
+func normalizeRotation(deg int) int {
+	deg %= 360
+	if deg < 0 {
+		deg += 360
+	}
+	switch deg {
+	case 90, 180, 270:
+		return deg
+	default:
+		return 0
+	}
+}
+
 // Preview создаёт уменьшенную копию кадра (до 2560px) для быстрого показа.
-func Preview(mp, src, dst string, frame int) error {
+func Preview(mp, src, dst string, frame, rotation int) error {
 	if frame < 0 {
 		frame = 0
 	}
+	rotation = normalizeRotation(rotation)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, mp, fmt.Sprintf("%s[%d]", src, frame), "-auto-orient", "-colorspace", "sRGB", "-thumbnail", "2560x2560>", "-strip", "-quality", "85", dst)
+	args := []string{
+		fmt.Sprintf("%s[%d]", src, frame),
+		"-auto-orient",
+		"-colorspace", "sRGB",
+	}
+	if rotation != 0 {
+		args = append(args, "-rotate", strconv.Itoa(rotation))
+	}
+	args = append(args, "-thumbnail", "2560x2560>", "-strip", "-quality", "85", dst)
+	cmd := exec.CommandContext(ctx, mp, args...)
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

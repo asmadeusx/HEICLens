@@ -10,6 +10,14 @@ export function CopyPath(arg1) {
   return window['go']['main']['App']['CopyPath'](arg1);
 }
 
+export function CopyText(arg1) {
+  return window['go']['main']['App']['CopyText'](arg1);
+}
+
+export function DeleteFile(arg1) {
+  return window['go']['main']['App']['DeleteFile'](arg1);
+}
+
 export function FindLiveVideo(arg1) {
   return window['go']['main']['App']['FindLiveVideo'](arg1);
 }
@@ -26,16 +34,16 @@ export function GetFrameCount(arg1) {
   return window['go']['main']['App']['GetFrameCount'](arg1);
 }
 
-export function GetImage(arg1, arg2) {
-  return window['go']['main']['App']['GetImage'](arg1, arg2);
+export function GetImage(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetImage'](arg1, arg2, arg3);
 }
 
 export function GetImagePrefetch(arg1) {
   return window['go']['main']['App']['GetImagePrefetch'](arg1);
 }
 
-export function GetPreview(arg1, arg2) {
-  return window['go']['main']['App']['GetPreview'](arg1, arg2);
+export function GetPreview(arg1, arg2, arg3) {
+  return window['go']['main']['App']['GetPreview'](arg1, arg2, arg3);
 }
 
 export function GetPreviewPrefetch(arg1) {
@@ -78,8 +86,8 @@ export function OpenWithSystem(arg1) {
   return window['go']['main']['App']['OpenWithSystem'](arg1);
 }
 
-export function SaveJPG(arg1, arg2) {
-  return window['go']['main']['App']['SaveJPG'](arg1, arg2);
+export function SaveJPG(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SaveJPG'](arg1, arg2, arg3);
 }
 
 export function SetSettingValue(arg1, arg2) {

@@ -6,6 +6,10 @@ export function CheckUpdate():Promise<main.UpdateInfo>;
 
 export function CopyPath(arg1:string):Promise<void>;
 
+export function CopyText(arg1:string):Promise<void>;
+
+export function DeleteFile(arg1:string):Promise<void>;
+
 export function FindLiveVideo(arg1:string):Promise<string>;
 
 export function GetExif(arg1:string):Promise<Record<string, string>>;
@@ -14,11 +18,11 @@ export function GetFileStamp(arg1:string):Promise<string>;
 
 export function GetFrameCount(arg1:string):Promise<number>;
 
-export function GetImage(arg1:string, arg2:number):Promise<string>;
+export function GetImage(arg1:string, arg2:number, arg3:number):Promise<string>;
 
 export function GetImagePrefetch(arg1:string):Promise<string>;
 
-export function GetPreview(arg1:string, arg2:number):Promise<string>;
+export function GetPreview(arg1:string, arg2:number, arg3:number):Promise<string>;
 
 export function GetPreviewPrefetch(arg1:string):Promise<string>;
 
@@ -40,7 +44,7 @@ export function OpenInExplorer(arg1:string):Promise<void>;
 
 export function OpenWithSystem(arg1:string):Promise<void>;
 
-export function SaveJPG(arg1:string, arg2:number):Promise<string>;
+export function SaveJPG(arg1:string, arg2:number, arg3:number):Promise<string>;
 
 export function SetSettingValue(arg1:string,arg2:string):Promise<void>;
 

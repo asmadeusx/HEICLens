@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -21,4 +22,8 @@ func revealInExplorer(path string) error {
 		return exec.Command("open", "-R", path).Run()
 	}
 	return exec.Command("xdg-open", filepath.Dir(path)).Run()
+}
+
+func moveToRecycleBin(path string) error {
+	return os.Remove(path)
 }

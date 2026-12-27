@@ -417,7 +417,7 @@ func (a *App) OpenFileDialog() (string, error) {
 
 // SaveJPG сохраняет сконвертированный кадр через системный диалог.
 // Возвращает путь сохранения; пустая строка = пользователь отменил диалог.
-func (a *App) SaveJPG(path string, frame int) (string, error) {
+func (a *App) SaveJPG(path string, frame, rotation int) (string, error) {
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
@@ -426,7 +426,7 @@ func (a *App) SaveJPG(path string, frame int) (string, error) {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
 
-	out, err := a.ensureConverted(path, fi, false, frame)
+	out, err := a.ensureConverted(path, fi, false, frame, rotation)
 	if err != nil {
 		return "", err
 	}
@@ -438,6 +438,9 @@ func (a *App) SaveJPG(path string, frame int) (string, error) {
 	base := strings.TrimSuffix(fi.Name(), filepath.Ext(fi.Name()))
 	if frame > 0 {
 		base = fmt.Sprintf("%s_frame%d", base, frame+1)
+	}
+	if rot := normalizeRotation(rotation); rot != 0 {
+		base = fmt.Sprintf("%s_rot%d", base, rot)
 	}
 	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:            "Save as JPG",
@@ -568,16 +571,16 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 }
 
 // GetImage возвращает URL сконвертированного кадра (foreground-приоритет).
-func (a *App) GetImage(path string, frame int) (string, error) {
-	return a.imageURL(path, false, frame)
+func (a *App) GetImage(path string, frame, rotation int) (string, error) {
+	return a.imageURL(path, false, frame, rotation)
 }
 
 // GetImagePrefetch — фоновый prefetch первого кадра соседей: не конкурирует с текущим.
 func (a *App) GetImagePrefetch(path string) (string, error) {
-	return a.imageURL(path, true, 0)
+	return a.imageURL(path, true, 0, 0)
 }
 
-func (a *App) imageURL(path string, background bool, frame int) (string, error) {
+func (a *App) imageURL(path string, background bool, frame, rotation int) (string, error) {
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
@@ -585,7 +588,7 @@ func (a *App) imageURL(path string, background bool, frame int) (string, error) 
 	if err != nil || fi.IsDir() {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
-	out, err := a.ensureConverted(path, fi, background, frame)
+	out, err := a.ensureConverted(path, fi, background, frame, rotation)
 	if err != nil {
 		return "", err
 	}
@@ -615,16 +618,16 @@ func (a *App) GetThumb(path string) (string, error) {
 }
 
 // GetPreview возвращает URL уменьшенного кадра для быстрого показа (foreground).
-func (a *App) GetPreview(path string, frame int) (string, error) {
-	return a.previewURL(path, frame, false)
+func (a *App) GetPreview(path string, frame, rotation int) (string, error) {
+	return a.previewURL(path, frame, rotation, false)
 }
 
 // GetPreviewPrefetch — фоновый прогрев превью соседей (первый кадр).
 func (a *App) GetPreviewPrefetch(path string) (string, error) {
-	return a.previewURL(path, 0, true)
+	return a.previewURL(path, 0, 0, true)
 }
 
-func (a *App) previewURL(path string, frame int, background bool) (string, error) {
+func (a *App) previewURL(path string, frame, rotation int, background bool) (string, error) {
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
@@ -632,17 +635,11 @@ func (a *App) previewURL(path string, frame int, background bool) (string, error
 	if err != nil || fi.IsDir() {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
-	if frame < 0 {
-		frame = 0
-	}
-	storeKey := path
-	if frame > 0 {
-		storeKey = fmt.Sprintf("%s#frame=%d", path, frame)
-	}
+	storeKey := mediaStoreKey(path, frame, rotation)
 	pp := filepath.Join(a.store.Dir(), cacheNameKey(storeKey, fi)+"_preview.jpg")
 	if !fileNonEmpty(pp) {
 		if err := a.ensureDerived(path, pp, func(src, dst string) error {
-			return a.generatePreview(src, dst, frame, background)
+			return a.generatePreview(src, dst, frame, rotation, background)
 		}); err != nil {
 			return "", err
 		}
@@ -696,7 +693,7 @@ func (a *App) ensureDerived(src, dst string, gen func(src, dst string) error) er
 	}
 }
 
-func (a *App) generatePreview(src, dst string, frame int, background bool) error {
+func (a *App) generatePreview(src, dst string, frame, rotation int, background bool) error {
 	if background {
 		if !a.gate.acquireBG() {
 			return errPrefetchCanceled
@@ -716,7 +713,7 @@ func (a *App) generatePreview(src, dst string, frame int, background bool) error
 	}
 	tmp := f.Name()
 	_ = f.Close()
-	if err := magick.Preview(mp, src, tmp, frame); err != nil {
+	if err := magick.Preview(mp, src, tmp, frame, rotation); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
@@ -831,18 +828,23 @@ func (a *App) OpenWithSystem(path string) error {
 	return nil
 }
 
-// CopyPath копирует путь текущего файла в системный буфер обмена.
-func (a *App) CopyPath(path string) error {
-	if path == "" {
-		return &appError{Code: "copyFailed", Detail: "empty path"}
+// CopyText копирует произвольный текст в системный буфер обмена.
+func (a *App) CopyText(text string) error {
+	if text == "" {
+		return &appError{Code: "copyFailed", Detail: "empty text"}
 	}
 	if a.ctx == nil {
 		return &appError{Code: "copyFailed", Detail: "app not started"}
 	}
-	if err := runtime.ClipboardSetText(a.ctx, path); err != nil {
+	if err := runtime.ClipboardSetText(a.ctx, text); err != nil {
 		return &appError{Code: "copyFailed", Detail: err.Error()}
 	}
 	return nil
+}
+
+// CopyPath копирует путь текущего файла в системный буфер обмена.
+func (a *App) CopyPath(path string) error {
+	return a.CopyText(path)
 }
 
 // OpenInExplorer открывает проводник с выделением файла/папки.
@@ -852,6 +854,18 @@ func (a *App) OpenInExplorer(path string) error {
 	}
 	if err := revealInExplorer(path); err != nil {
 		return &appError{Code: "explorerFailed", Detail: err.Error()}
+	}
+	return nil
+}
+
+// DeleteFile перемещает файл в корзину Windows (с возможностью восстановления).
+func (a *App) DeleteFile(path string) error {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return &appError{Code: "fileNotFound", Detail: path}
+	}
+	if err := moveToRecycleBin(path); err != nil {
+		return &appError{Code: "deleteFailed", Detail: err.Error()}
 	}
 	return nil
 }
@@ -907,14 +921,35 @@ func (a *App) GetFileStamp(path string) (string, error) {
 // ensureConverted — single-flight конвертация с ограниченным параллелизмом:
 // параллельные запросы одного файла ждут одну конвертацию, foreground-приоритет
 // и фоновая запись через временный файл (temp → rename).
-func (a *App) ensureConverted(path string, fi os.FileInfo, background bool, frame int) (string, error) {
+func normalizeRotation(deg int) int {
+	deg %= 360
+	if deg < 0 {
+		deg += 360
+	}
+	switch deg {
+	case 90, 180, 270:
+		return deg
+	default:
+		return 0
+	}
+}
+
+func mediaStoreKey(path string, frame, rotation int) string {
 	if frame < 0 {
 		frame = 0
 	}
-	storeKey := path
+	key := path
 	if frame > 0 {
-		storeKey = fmt.Sprintf("%s#frame=%d", path, frame)
+		key = fmt.Sprintf("%s#frame=%d", key, frame)
 	}
+	if rot := normalizeRotation(rotation); rot != 0 {
+		key = fmt.Sprintf("%s#rot=%d", key, rot)
+	}
+	return key
+}
+
+func (a *App) ensureConverted(path string, fi os.FileInfo, background bool, frame, rotation int) (string, error) {
+	storeKey := mediaStoreKey(path, frame, rotation)
 	for {
 		if out, hit, err := a.store.Get(storeKey, fi.ModTime(), fi.Size()); err == nil && hit {
 			return out, nil
@@ -938,7 +973,7 @@ func (a *App) ensureConverted(path string, fi os.FileInfo, background bool, fram
 		a.inflight[storeKey] = call
 		a.mu.Unlock()
 
-		out, err := a.runConversion(path, storeKey, fi, background, frame)
+		out, err := a.runConversion(path, storeKey, fi, background, frame, rotation)
 		a.mu.Lock()
 		call.out, call.err = out, err
 		delete(a.inflight, storeKey)
@@ -948,7 +983,7 @@ func (a *App) ensureConverted(path string, fi os.FileInfo, background bool, fram
 	}
 }
 
-func (a *App) runConversion(path, storeKey string, fi os.FileInfo, background bool, frame int) (string, error) {
+func (a *App) runConversion(path, storeKey string, fi os.FileInfo, background bool, frame, rotation int) (string, error) {
 	if background {
 		if !a.gate.acquireBG() {
 			return "", errPrefetchCanceled
@@ -974,7 +1009,7 @@ func (a *App) runConversion(path, storeKey string, fi os.FileInfo, background bo
 	}
 	tmp := f.Name()
 	_ = f.Close()
-	if err := magick.ConvertFrame(mp, path, tmp, a.jpegQuality(), frame); err != nil {
+	if err := magick.ConvertFrame(mp, path, tmp, a.jpegQuality(), frame, rotation); err != nil {
 		_ = os.Remove(tmp)
 		return "", err
 	}
