@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -135,6 +137,45 @@ func TestMetaCacheStampAndEviction(t *testing.T) {
 	}
 	if _, ok := c.getFrames("a", "s1"); ok {
 		t.Fatal("old entries must be evicted")
+	}
+}
+
+func TestAssetHandler(t *testing.T) {
+	dir := t.TempDir()
+	app := NewApp(dir)
+	defer app.shutdown(context.Background())
+
+	name := "0123456789abcdef0123456789abcdef.jpg"
+	target := filepath.Join(app.store.Dir(), name)
+	if err := os.WriteFile(target, []byte("jpeg-data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rr := httptest.NewRecorder()
+	app.serveAsset(rr, httptest.NewRequest(http.MethodGet, "/__img/"+name, nil))
+	if rr.Code != http.StatusOK || rr.Body.String() != "jpeg-data" {
+		t.Fatalf("serve: code=%d body=%q", rr.Code, rr.Body.String())
+	}
+	if rr.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("content-type=%q", rr.Header().Get("Content-Type"))
+	}
+
+	badPaths := []string{
+		"/__img/../" + name,
+		"/__img/deadbeef.jpg",
+		"/__img/" + name + "/extra",
+		"/other/" + name,
+	}
+	for _, p := range badPaths {
+		rr := httptest.NewRecorder()
+		app.serveAsset(rr, httptest.NewRequest(http.MethodGet, p, nil))
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("path %q: code=%d want 404", p, rr.Code)
+		}
+	}
+	rr = httptest.NewRecorder()
+	app.serveAsset(rr, httptest.NewRequest(http.MethodPost, "/__img/"+name, nil))
+	if rr.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("post: code=%d", rr.Code)
 	}
 }
 

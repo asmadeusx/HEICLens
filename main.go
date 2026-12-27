@@ -4,6 +4,7 @@ import (
 	"embed"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -46,7 +47,7 @@ func main() {
 		MinWidth:         800,
 		MinHeight:        600,
 		BackgroundColour: &options.RGBA{R: 18, G: 18, B: 18, A: 255},
-		AssetServer:      &assetserver.Options{Assets: assets},
+		AssetServer:      &assetserver.Options{Assets: assets, Handler: http.HandlerFunc(app.serveAsset)},
 		OnStartup:        app.startup,
 		OnBeforeClose:    app.beforeClose,
 		OnShutdown:       app.shutdown,

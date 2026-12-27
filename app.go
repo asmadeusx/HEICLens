@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -492,17 +491,17 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 	return res, nil
 }
 
-// GetImage возвращает data-URL сконвертированного файла (foreground-приоритет).
+// GetImage возвращает URL сконвертированного файла (foreground-приоритет).
 func (a *App) GetImage(path string) (string, error) {
-	return a.imageData(path, false)
+	return a.imageURL(path, false)
 }
 
 // GetImagePrefetch — фоновый prefetch для соседей: не конкурирует с текущим кадром.
 func (a *App) GetImagePrefetch(path string) (string, error) {
-	return a.imageData(path, true)
+	return a.imageURL(path, true)
 }
 
-func (a *App) imageData(path string, background bool) (string, error) {
+func (a *App) imageURL(path string, background bool) (string, error) {
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
@@ -514,14 +513,10 @@ func (a *App) imageData(path string, background bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(out)
-	if err != nil {
-		return "", &appError{Code: "convertFailed", Detail: err.Error()}
-	}
-	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data), nil
+	return "/__img/" + filepath.Base(out), nil
 }
 
-// GetThumb возвращает data-URL миниатюры; генерит при отсутствии (детерминированный путь).
+// GetThumb возвращает URL миниатюры; генерит при отсутствии (детерминированный путь).
 func (a *App) GetThumb(path string) (string, error) {
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
@@ -540,11 +535,7 @@ func (a *App) GetThumb(path string) (string, error) {
 	} else {
 		_ = a.store.RegisterThumb(tp) // touch для LRU
 	}
-	data, err := os.ReadFile(tp)
-	if err != nil {
-		return "", &appError{Code: "convertFailed", Detail: err.Error()}
-	}
-	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(data), nil
+	return "/__img/" + filepath.Base(tp), nil
 }
 
 func fileNonEmpty(p string) bool {
