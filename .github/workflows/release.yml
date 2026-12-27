@@ -121,9 +121,10 @@ jobs:
           if ($magickExes.Count -ne 1 -or $magickExes[0].Name -ne 'magick.exe') {
             throw "Unexpected magick exes in archive: $($magickExes.Name -join ', ')"
           }
-          foreach ($item in @((Get-Item $zip), (Get-Item $sbom))) {
+          $sums = foreach ($item in @((Get-Item $zip), (Get-Item $sbom))) {
             "$((Get-FileHash $item.FullName -Algorithm SHA256).Hash.ToLower())  $($item.Name)"
-          } | Set-Content dist/SHA256SUMS.txt
+          }
+          $sums | Set-Content dist/SHA256SUMS.txt
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
