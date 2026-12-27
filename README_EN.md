@@ -22,7 +22,10 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 - **Zoom / Pan / Fit** — wheel zoom at cursor, drag to pan, double-click 1:1 ↔ fit, `1` / `0`, fullscreen `F`.
 - **Slideshow** — timed auto-advance, space to pause, interval in settings.
 - **Live Photo** — "Live" badge when a sibling `.MOV` exists; click opens the video in the system player.
-- **EXIF panel** — camera, date, exposure, lens, color profile, container frame count.
+- **Multi-frame containers** — switch frames with the buttons under the photo, `PageUp`/`PageDown` or `[`/`]`.
+- **Fast preview** — a frame up to 2560px is prepared for display; full resolution loads on zoom/1:1; both served locally via URL without base64.
+- **Context menu** — right-click the photo: save as JPG, copy path, show in Explorer.
+- **EXIF panel** — camera, date, exposure, lens, color profile, container frame count; localized labels and formatting.
 - **Save as JPG** — export the current frame via the system dialog.
 - **Settings** — JPEG quality, cache limit, purge on exit, follow-system theme, slideshow interval.
 - **Themes & languages** — dark / light / system, RU / EN on the fly.
@@ -44,6 +47,7 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 | `1 / 0` | 100% / fit |
 | wheel / drag / dblclick | zoom at cursor / pan / 1:1 ↔ fit |
 | `F` / `V` | fullscreen / strip mode |
+| `PageUp / PageDown`, `[` / `]` | previous / next container frame |
 | `Esc` | close toast and EXIF panel |
 
 ## Settings
@@ -59,7 +63,7 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 - Cache lives in `.cache` next to `HEICLens.exe`: `heiclens.db` (SQLite) + converted JPGs + `*_thumb.jpg` thumbnails.
 - The WebView2 profile (theme, language, strip mode) lives in `.cache\webview` — fully portable, no traces in `%APPDATA%`.
 - With purge-on-exit enabled, JPGs are removed on close; thumbnails survive (names embed mtime, so they can't go stale) — the strip is instant from the second session.
-- Thumbnails count toward the cache limit and are evicted by TTL (7 days) / LRU; the limit is enforced right after conversion. Entries older than 7 days and over-limit entries are trimmed automatically.
+- Thumbnails and previews count toward the cache limit and are evicted by TTL (7 days) / LRU; the limit is enforced right after conversion. Entries older than 7 days and over-limit entries are trimmed automatically.
 - No telemetry. The only network request is the GitHub update check.
 
 ## Requirements
