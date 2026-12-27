@@ -82,12 +82,13 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 Requires [Go](https://go.dev/), [Wails v2](https://wails.io/), [Node.js](https://nodejs.org/) (frontend only), [7-Zip](https://www.7-zip.org/).
 
 ```powershell
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
-cd frontend && npm install && cd ..
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+cd frontend && npm ci && npm test && npm run build && cd ..
+node scripts/check-i18n.mjs
 ./scripts/get-magick.ps1          # portable ImageMagick into build/bin/magick
 ./scripts/trim-magick.ps1         # optional: strip unused delegates
 wails build -platform windows/amd64
-go test ./...                     # unit tests
+gofmt -l . && go vet ./... && go test ./...   # format, vet and unit tests
 # integration (needs magick + fixture):
 $env:HEICLENS_MAGICK = "$PWD\build\bin\magick\magick.exe"
 $env:HEICLENS_TEST_HEIC = "$PWD\testdata\sample.heic"
@@ -103,6 +104,7 @@ The archive is **~110 MB**: the portable ImageMagick build is a static single-ex
 - Project license — see [LICENSE](LICENSE).
 - ImageMagick — ImageMagick License; libheif / libde265 — LGPL; libaom / dav1d / libwebp — BSD; lcms — MIT. Texts ship in `build/bin/magick/LICENSE.txt` and `NOTICE.txt` inside the archive.
 - App icon: "Images pictures photos" — Laura Reen, CC BY 4.0.
+- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md) · Security: [SECURITY.md](SECURITY.md).
 
 ## Troubleshooting
 

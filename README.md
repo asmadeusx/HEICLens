@@ -82,12 +82,13 @@
 Нужны: [Go](https://go.dev/), [Wails v2](https://wails.io/), [Node.js](https://nodejs.org/) (только для фронтенда), [7-Zip](https://www.7-zip.org/).
 
 ```powershell
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
-cd frontend && npm install && cd ..
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+cd frontend && npm ci && npm test && npm run build && cd ..
+node scripts/check-i18n.mjs
 ./scripts/get-magick.ps1          # portable ImageMagick в build/bin/magick
 ./scripts/trim-magick.ps1         # опционально: вычистка неиспользуемых делегатов
 wails build -platform windows/amd64
-go test ./...                     # юнит-тесты
+gofmt -l . && go vet ./... && go test ./...   # формат, vet и юнит-тесты
 # интеграционные (нужен magick и фикстур):
 $env:HEICLENS_MAGICK = "$PWD\build\bin\magick\magick.exe"
 $env:HEICLENS_TEST_HEIC = "$PWD\testdata\sample.heic"
@@ -103,6 +104,7 @@ go test -tags integration ./...
 - Лицензия проекта — см. [LICENSE](LICENSE).
 - ImageMagick — ImageMagick License; libheif / libde265 — LGPL; libaom / dav1d / libwebp — BSD; lcms — MIT. Тексты лежат в `build/bin/magick/LICENSE.txt` и `NOTICE.txt` внутри архива.
 - Иконка: «Images pictures photos» — Laura Reen, CC BY 4.0.
+- Участие: [CONTRIBUTING.md](CONTRIBUTING.md) · Безопасность: [SECURITY.md](SECURITY.md).
 
 ## Troubleshooting
 

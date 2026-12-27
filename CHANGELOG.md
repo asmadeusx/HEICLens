@@ -2,6 +2,24 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/), версии — [SemVer](https://semver.org/).
 
+## [1.3.0] - 2026-12-27
+
+### Added
+- Новый лендинг в стиле glass glow: анимированный aurora-фон, hero с плавающими карточками, форматы, 9 карточек возможностей, шаги, сетка горячих клавиш, FAQ, CTA-блок, reveal-анимации по скроллу, подсветка активного раздела, свечение за курсором, адаптивность и `prefers-reduced-motion`, OG/meta-разметка; выбор последнего стабильного релиза (не pre-release).
+- Приложение оформлено в единой violet/cyan/pink палитре с лендингом (тёмная и светлая темы): aurora-фон, стеклянные панели, плавные cubic-bezier переходы, fade-in изображения, shimmer-скелетоны миниатюр, анимации диалогов/меню/тостов/EXIF-панели/ленты, `prefers-reduced-motion`.
+- CI: проверка `gofmt`, синхронности i18n-ключей (`scripts/check-i18n.mjs`), `npm audit --audit-level=high`, Vitest для `exifFormat`; интеграционные тесты AVIF/WEBP (фикстуры генерируются magick) и превью; проверка содержимого релизного архива; actions запинены по SHA.
+- Репозиторий: Dependabot, шаблоны issue/PR, CONTRIBUTING.md, SECURITY.md, `.editorconfig`, правила line endings в `.gitattributes`.
+- Тесты: `isNewer`/`parseSemver`, `SetSettingValue`, `ListDir` для папки/файла, `cacheName`, `TestGetPreviewURL`, `TestAssetHandler` для preview.
+
+### Changed
+- Wails CLI в CI/release выровнен с библиотекой в `go.mod` (`v2.17.2`).
+- `bump-version.ps1` синхронизирует `frontend/package-lock.json`, проверяет его в `-Check` и пишет файлы в UTF-8 без BOM.
+- README RU/EN: актуальные команды сборки/проверки и ссылки на CONTRIBUTING/SECURITY.
+
+### Fixed
+- Лендинг больше не может показать pre-release как последний стабильный релиз при наличии стабильного.
+- Интеграционный prefetch-тест приведён к архитектуре фонового `GetImagePrefetch` (без прежнего backend-prefetch из `OpenHEIC`).
+
 ## [1.2.0] - 2026-12-27
 
 ### Added
