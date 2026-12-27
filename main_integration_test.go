@@ -5,8 +5,8 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"testing"
-	"time"
 )
 
 func TestOpenHEICEndToEnd(t *testing.T) {
@@ -49,28 +49,40 @@ func TestPrefetchWarmsNeighbors(t *testing.T) {
 	if os.Getenv("HEICLENS_MAGICK") == "" {
 		t.Skip("HEICLENS_MAGICK not set")
 	}
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixDir := t.TempDir()
+	first := filepath.Join(fixDir, "a.heic")
+	second := filepath.Join(fixDir, "b.heic")
+	if err := os.WriteFile(first, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(second, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	app := NewApp(t.TempDir())
 	defer app.shutdown(context.Background())
 
-	res, err := app.OpenHEIC(src)
+	res, err := app.OpenHEIC(first)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Total < 2 {
-		t.Skip("need >= 2 files in folder") // в CI фикстур один — честный skip
+	if res.Total != 2 || res.Next == "" {
+		t.Fatalf("unexpected nav result: %+v", res)
 	}
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		fi, err := os.Stat(res.Next)
-		if err == nil {
-			if _, hit, _ := app.store.Get(res.Next, fi.ModTime(), fi.Size()); hit {
-				return
-			}
-		}
-		time.Sleep(200 * time.Millisecond)
+	if _, err := app.GetImagePrefetch(res.Next); err != nil {
+		t.Fatalf("GetImagePrefetch: %v", err)
 	}
-	t.Fatal("neighbor not prefetched within 20s")
+	fi, err := os.Stat(res.Next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, hit, _ := app.store.Get(res.Next, fi.ModTime(), fi.Size()); !hit {
+		t.Fatal("neighbor was not prefetched into cache")
+	}
 }
 
 func TestGetPreviewURL(t *testing.T) {
