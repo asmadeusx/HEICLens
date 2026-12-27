@@ -46,4 +46,6 @@ export function SetSettingValue(arg1:string,arg2:string):Promise<void>;
 
 export function Settings():Promise<Record<string, string>>;
 
+export function WatchFolder(arg1:string):Promise<void>;
+
 export function TakeOpenPath():Promise<string>;

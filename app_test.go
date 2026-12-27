@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -296,6 +297,32 @@ func TestAssetHandler(t *testing.T) {
 	app.serveAsset(rr, httptest.NewRequest(http.MethodPost, "/__img/"+name, nil))
 	if rr.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("post: code=%d", rr.Code)
+	}
+}
+
+func TestDirFingerprintAndWatchFolder(t *testing.T) {
+	dir := t.TempDir()
+	empty, err := dirFingerprint(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty != "" {
+		t.Fatalf("unexpected empty fingerprint: %q", empty)
+	}
+	app := NewApp(t.TempDir())
+	defer app.shutdown(context.Background())
+	if err := app.WatchFolder(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.heic"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	after, err := dirFingerprint(dir)
+	if err != nil || after == empty || !strings.Contains(after, "a.heic") {
+		t.Fatalf("fingerprint did not change: %q err=%v", after, err)
+	}
+	if err := app.WatchFolder(filepath.Join(dir, "missing")); err == nil {
+		t.Fatal("missing dir must fail")
 	}
 }
 

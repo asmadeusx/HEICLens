@@ -90,6 +90,10 @@ export function Settings() {
   return window['go']['main']['App']['Settings']();
 }
 
+export function WatchFolder(arg1) {
+  return window['go']['main']['App']['WatchFolder'](arg1);
+}
+
 export function TakeOpenPath() {
   return window['go']['main']['App']['TakeOpenPath']();
 }

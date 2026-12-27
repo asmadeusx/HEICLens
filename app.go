@@ -54,6 +54,9 @@ type App struct {
 	trimMu                     sync.Mutex
 	openMu                     sync.Mutex
 	pendingOpen                []string
+	watchMu                    sync.Mutex
+	watchStop                  chan struct{}
+	watchDir                   string
 	geomMu                     sync.Mutex
 	geomW, geomH, geomX, geomY int // кэш геометрии: beforeClose не имеет права звать runtime
 }
@@ -238,9 +241,78 @@ func (a *App) beforeClose(ctx context.Context) bool {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.watchMu.Lock()
+	if a.watchStop != nil {
+		close(a.watchStop)
+		a.watchStop = nil
+	}
+	a.watchMu.Unlock()
 	if a.store != nil {
 		_ = a.store.Close()
 	}
+}
+
+// dirFingerprint возвращает снимок состава папки (имена/размер/mtime),
+// чтобы watcher мог заметить добавление/удаление/изменение файлов.
+func dirFingerprint(dir string) (string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, e := range entries {
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		fmt.Fprintf(&b, "%s|%d|%d|%t\n", e.Name(), fi.Size(), fi.ModTime().UnixNano(), e.IsDir())
+	}
+	return b.String(), nil
+}
+
+// WatchFolder запускает фоновое наблюдение за папкой и шлёт событие
+// `folder-changed` при изменении её содержимого. Предыдущее наблюдение заменяется.
+func (a *App) WatchFolder(dir string) error {
+	fi, err := os.Stat(dir)
+	if err != nil || !fi.IsDir() {
+		return &appError{Code: "fileNotFound", Detail: dir}
+	}
+	fp, err := dirFingerprint(dir)
+	if err != nil {
+		return &appError{Code: "dirListFailed", Detail: err.Error()}
+	}
+	a.watchMu.Lock()
+	if a.watchStop != nil {
+		close(a.watchStop)
+	}
+	stop := make(chan struct{})
+	a.watchStop = stop
+	a.watchDir = dir
+	a.watchMu.Unlock()
+
+	go func() {
+		ticker := time.NewTicker(800 * time.Millisecond)
+		defer ticker.Stop()
+		last := fp
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				cur, err := dirFingerprint(dir)
+				if err != nil {
+					continue
+				}
+				if cur != last {
+					last = cur
+					if a.ctx != nil {
+						runtime.EventsEmit(a.ctx, "folder-changed", dir)
+					}
+				}
+			}
+		}
+	}()
+	return nil
 }
 
 type VersionInfo struct {

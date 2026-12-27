@@ -5,7 +5,7 @@ import { computeUpgradedView, shouldApplyUpgrade, type PendingFullSwap } from '.
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetPreview, GetPreviewPrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health, CopyPath, OpenInExplorer } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetPreview, GetPreviewPrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health, CopyPath, OpenInExplorer, WatchFolder } from '../wailsjs/go/main/App';
 import { OnFileDrop, EventsOn } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -308,6 +308,7 @@ function registerRuntimeHooks() {
     if (paths && paths.length > 0) void openDropped(paths);
   }, false);
   EventsOn('open-path', () => { void drainOpenPaths(); });
+  EventsOn('folder-changed', () => { void refreshFolder(); });
   void drainOpenPaths();
 }
 if (document.readyState === 'complete') registerRuntimeHooks();
@@ -529,6 +530,38 @@ function step(delta: number) {
   show(items[pos]);
 }
 
+async function refreshFolder(reportErrors = false): Promise<void> {
+  if (!itemsDir) return;
+  try {
+    const next = await fetchItems(itemsDir);
+    if (next.sig === itemsSig && next.items.length === items.length) return;
+    const prevPath = currentPath;
+    const prevPos = pos;
+    applyItems(next);
+    if (!items.length) {
+      pos = -1;
+      resetViewerState();
+      renderFilmstrip();
+      if (reportErrors) showError(t('error.emptyFolder'));
+      return;
+    }
+    const curIdx = prevPath ? items.findIndex(p => samePath(p, prevPath)) : -1;
+    if (curIdx >= 0) {
+      pos = curIdx;
+      updateCounter();
+      renderFilmstrip();
+      syncFilmstripActive();
+      return;
+    }
+    pos = Math.min(Math.max(prevPos, 0), items.length - 1);
+    updateCounter();
+    renderFilmstrip();
+    show(items[pos]);
+  } catch (e) {
+    if (reportErrors) showError(localizeError(e));
+  }
+}
+
 async function drainOpenPaths() {
   try {
     for (;;) {
@@ -557,6 +590,7 @@ async function open(path: string) {
     pos = nextPos >= 0 ? nextPos : 0; // drop папки → первый файл
     updateCounter();
     renderFilmstrip();
+    void WatchFolder(itemsDir).catch(() => {});
     show(items[pos]);
   } catch (e) {
     showError(localizeError(e));
@@ -934,6 +968,7 @@ document.addEventListener('keydown', e => {
   if (target?.isContentEditable) return;
   // Space/Enter на сфокусированной кнопке/ссылке должны активировать её, а не листать кадры.
   if ((e.key === ' ' || e.key === 'Enter') && target?.closest?.('button, a, summary, [role="button"]')) return;
+  if (e.key === 'F5') { e.preventDefault(); void refreshFolder(true); return; }
   if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
   if (e.code === 'KeyV') { e.preventDefault(); cycleStripMode(); return; }
   if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) stopSlideshow();
