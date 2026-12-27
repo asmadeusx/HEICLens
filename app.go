@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -638,20 +637,41 @@ func (a *App) GetFrameCount(path string) (int, error) {
 	return magick.FrameCount(mp, path)
 }
 
-// FindLiveVideo возвращает путь соседнего MOV для Live Photo; "" = не найдено.
+// FindLiveVideo возвращает путь соседнего MOV/MP4 для Live Photo; "" = не найдено.
 // Одна строка вместо (string,bool): Wails сводит множественные возвраты к union.
 func (a *App) FindLiveVideo(path string) (string, error) {
 	v, _ := gallery.FindLiveVideo(path)
 	return v, nil
 }
 
-// OpenWithSystem открывает файл стандартным приложением Windows (MOV → плеер).
-// rundll32 не всплывает консолью, в отличие от cmd /c start.
+// OpenWithSystem открывает видео Live Photo системным плеером (ShellExecuteW).
 func (a *App) OpenWithSystem(path string) error {
-	if _, err := os.Stat(path); err != nil {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
 		return &appError{Code: "fileNotFound", Detail: path}
 	}
-	return exec.Command("rundll32", "url.dll,FileProtocolHandler", path).Run()
+	ext := strings.ToLower(filepath.Ext(path))
+	if ext != ".mov" && ext != ".mp4" {
+		return &appError{Code: "openFailed", Detail: "unsupported file type: " + ext}
+	}
+	if err := openWithSystem(path); err != nil {
+		return &appError{Code: "openFailed", Detail: err.Error()}
+	}
+	return nil
+}
+
+// Health возвращает список проблем окружения (кэш/движок) для показа при старте.
+func (a *App) Health() []string {
+	var issues []string
+	if a.startErr != nil {
+		issues = append(issues, "cacheFailed: "+a.startErr.Error())
+	}
+	if mp, err := magick.Find(); err != nil {
+		issues = append(issues, "magickNotFound: "+err.Error())
+	} else if !magick.HasHEIC(mp) {
+		issues = append(issues, "magickNoHEIC: "+mp)
+	}
+	return issues
 }
 
 // ListDir возвращает отсортированные пути поддерживаемых файлов папки,
@@ -663,7 +683,7 @@ func (a *App) ListDir(path string) ([]string, error) {
 	}
 	items, err := gallery.List(dir)
 	if err != nil {
-		return nil, &appError{Code: "fileNotFound", Detail: err.Error()}
+		return nil, &appError{Code: "dirListFailed", Detail: err.Error()}
 	}
 	paths := make([]string, 0, len(items))
 	for _, it := range items {

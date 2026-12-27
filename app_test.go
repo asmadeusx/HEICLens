@@ -104,6 +104,23 @@ func TestFirstOpenArgAndQueue(t *testing.T) {
 	}
 }
 
+func TestOpenWithSystemValidation(t *testing.T) {
+	dir := t.TempDir()
+	app := NewApp(dir)
+	defer app.shutdown(context.Background())
+
+	if err := app.OpenWithSystem(filepath.Join(dir, "missing.mov")); err == nil {
+		t.Fatal("missing file must fail")
+	}
+	txt := filepath.Join(dir, "note.txt")
+	if err := os.WriteFile(txt, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.OpenWithSystem(txt); err == nil {
+		t.Fatal("non-video extension must fail")
+	}
+}
+
 func TestConversionGateForegroundBeatsBackground(t *testing.T) {
 	g := newConversionGate()
 	if !g.acquireBG() {

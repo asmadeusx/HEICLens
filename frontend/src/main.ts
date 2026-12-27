@@ -2,7 +2,7 @@ import { applyI18n, t, setLang, getLang } from './i18n';
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health } from '../wailsjs/go/main/App';
 import { OnFileDrop, EventsOn } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -821,6 +821,14 @@ $('zoomFitBtn').addEventListener('click', resetFit);
 $('zoomActualBtn').addEventListener('click', () => zoomAtCenter(1));
 
 applyStripMode();
+
+// --- проверка окружения (кэш/движок) ---
+void (async () => {
+  try {
+    const issues = await Health();
+    if (issues.length) showError(localizeError(issues[0]));
+  } catch { /* не критично */ }
+})();
 
 // --- версия, обновления, about, настройки ---
 void (async () => {

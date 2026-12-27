@@ -60,10 +60,10 @@ func HasHEIC(magickPath string) bool {
 }
 
 // Convert декодирует первый кадр HEIC/HEIF/AVIF в JPEG с качеством quality (1..100).
-// quality вне диапазона = 92 по умолчанию.
+// quality вне диапазона = 80 по умолчанию (как в настройках приложения).
 func Convert(mp, src, dst string, quality int) error {
 	if quality <= 0 || quality > 100 {
-		quality = 92
+		quality = 80
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

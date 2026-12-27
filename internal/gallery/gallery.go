@@ -79,14 +79,44 @@ func samePath(a, b string) bool {
 	return strings.EqualFold(aa, bb) // Windows: пути case-insensitive
 }
 
-// FindLiveVideo ищет соседний MOV для Live Photo (IMG_1234.HEIC → IMG_1234.MOV).
+// FindLiveVideo ищет соседний MOV/MP4 для Live Photo (IMG_1234.HEIC → IMG_1234.MOV).
+// Регистр расширения не важен, пустые файлы игнорируются, MOV предпочтительнее MP4.
 func FindLiveVideo(heicPath string) (string, bool) {
-	base := strings.TrimSuffix(heicPath, filepath.Ext(heicPath))
-	for _, ext := range []string{".mov", ".MOV", ".mp4", ".MP4"} {
-		candidate := base + ext
-		if fi, err := os.Stat(candidate); err == nil && !fi.IsDir() && fi.Size() > 0 {
-			return candidate, true
+	dir := filepath.Dir(heicPath)
+	stem := strings.ToLower(strings.TrimSuffix(filepath.Base(heicPath), filepath.Ext(heicPath)))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	var mov, mp4 string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
 		}
+		name := e.Name()
+		nameExt := strings.ToLower(filepath.Ext(name))
+		if nameExt != ".mov" && nameExt != ".mp4" {
+			continue
+		}
+		if strings.ToLower(strings.TrimSuffix(name, filepath.Ext(name))) != stem {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil || fi.IsDir() || fi.Size() == 0 {
+			continue
+		}
+		full := filepath.Join(dir, name)
+		if nameExt == ".mov" && mov == "" {
+			mov = full
+		} else if nameExt == ".mp4" && mp4 == "" {
+			mp4 = full
+		}
+	}
+	if mov != "" {
+		return mov, true
+	}
+	if mp4 != "" {
+		return mp4, true
 	}
 	return "", false
 }

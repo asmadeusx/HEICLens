@@ -38,6 +38,10 @@ export function GetVersion() {
   return window['go']['main']['App']['GetVersion']();
 }
 
+export function Health() {
+  return window['go']['main']['App']['Health']();
+}
+
 export function IsDir(arg1) {
   return window['go']['main']['App']['IsDir'](arg1);
 }

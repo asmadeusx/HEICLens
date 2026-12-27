@@ -20,6 +20,8 @@ export function GetThumb(arg1:string):Promise<string>;
 
 export function GetVersion():Promise<main.VersionInfo>;
 
+export function Health():Promise<Array<string>>;
+
 export function IsDir(arg1:string):Promise<boolean>;
 
 export function ListDir(arg1:string):Promise<Array<string>>;

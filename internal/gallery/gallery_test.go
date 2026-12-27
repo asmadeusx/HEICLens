@@ -114,3 +114,27 @@ func TestFindLiveVideo(t *testing.T) {
 		t.Fatal("empty mov must be ignored")
 	}
 }
+
+func TestFindLiveVideoCaseAndPreference(t *testing.T) {
+	dir := t.TempDir()
+	heic := filepath.Join(dir, "IMG_2.HEIC")
+	if err := os.WriteFile(heic, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mp4 := filepath.Join(dir, "img_2.Mp4")
+	if err := os.WriteFile(mp4, []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := FindLiveVideo(heic)
+	if !ok || !samePath(got, mp4) {
+		t.Fatalf("want mp4 %q, got %q ok=%v", mp4, got, ok)
+	}
+	mov := filepath.Join(dir, "IMG_2.MoV")
+	if err := os.WriteFile(mov, []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok = FindLiveVideo(heic)
+	if !ok || !samePath(got, mov) {
+		t.Fatalf("want mov %q, got %q ok=%v", mov, got, ok)
+	}
+}
