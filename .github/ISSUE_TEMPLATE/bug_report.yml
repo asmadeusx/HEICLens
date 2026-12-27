@@ -1,0 +1,44 @@
+name: Bug report
+description: Сообщить об ошибке / Report a bug
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за отчёт! Проверьте, что версия актуальна (релизы на GitHub).
+  - type: input
+    id: version
+    attributes:
+      label: Версия HEICLens
+      description: Из «О программе» или --version
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: ОС и WebView2
+      placeholder: Windows 11 23H2, WebView2 1.0.x
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: 1. Открыть файл ... 2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактический результат
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемый результат
+  - type: textarea
+    id: info
+    attributes:
+      label: Дополнительно
+      description: Формат файла, размер папки, скриншоты, есть ли .cache/heiclens.db и т.п. (без приватных фото)

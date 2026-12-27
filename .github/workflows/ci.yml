@@ -7,12 +7,17 @@ jobs:
   checks:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with: { go-version-file: go.mod, cache: true }
       - name: Version consistency
         shell: pwsh
         run: ./scripts/bump-version.ps1 -Check
+      - name: Go formatting
+        shell: pwsh
+        run: |
+          $bad = gofmt -l .
+          if ($bad) { $bad | ForEach-Object { Write-Error "gofmt needed: $_" }; exit 1 }
       - name: Ensure frontend/dist stub for go:embed
         shell: pwsh
         run: |
@@ -25,23 +30,27 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: { node-version: 22 }
       - run: npm ci
+      - name: Check i18n keys
+        run: node ../scripts/check-i18n.mjs
+      - run: npm audit --audit-level=high
       - run: npx tsc --noEmit
+      - run: npm test
       - run: npm run build
 
   build-smoke:
     needs: [checks, frontend]
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with: { go-version-file: go.mod, cache: true }
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: { node-version: 22 }
-      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
       - name: Get ImageMagick
         shell: pwsh
         run: ./scripts/get-magick.ps1
@@ -54,16 +63,26 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
+          npm test
           npm run build
       - run: wails build -platform windows/amd64 -s
       - name: Ensure HEIC fixture
         shell: pwsh
         run: ./scripts/get-fixture.ps1
-      - name: Integration tests (real magick + sample.heic)
+      - name: Generate AVIF and WEBP fixtures
+        shell: pwsh
+        run: |
+          & build/bin/magick/magick.exe -size 64x64 gradient:red-blue testdata/sample.avif
+          & build/bin/magick/magick.exe -size 64x64 gradient:red-blue testdata/sample.webp
+          if (-not (Test-Path testdata/sample.avif)) { throw 'AVIF fixture failed' }
+          if (-not (Test-Path testdata/sample.webp)) { throw 'WEBP fixture failed' }
+      - name: Integration tests (real magick + fixtures)
         run: go test -tags integration ./...
         env:
           HEICLENS_MAGICK: ${{ github.workspace }}\build\bin\magick\magick.exe
           HEICLENS_TEST_HEIC: ${{ github.workspace }}\testdata\sample.heic
+          HEICLENS_TEST_AVIF: ${{ github.workspace }}\testdata\sample.avif
+          HEICLENS_TEST_WEBP: ${{ github.workspace }}\testdata\sample.webp
       - name: Smoke --version
         shell: pwsh
         run: |

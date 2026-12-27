@@ -8,10 +8,10 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with: { go-version-file: go.mod, cache: true }
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: { node-version: 22 }
 
       - name: Tag must match VERSION
@@ -25,10 +25,11 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
+          npm test
           npm run build
 
       - run: go test ./...
-      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
 
       - name: Build
         shell: pwsh
@@ -63,6 +64,17 @@ jobs:
             "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content dist/SHA256SUMS.txt
 
+      - name: Verify archive contents
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          $tmp = Join-Path $env:TEMP "heiclens-verify"
+          if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+          Expand-Archive "dist/HEICLens-v$v-win-x64.zip" $tmp
+          foreach ($f in @('HEICLens.exe', 'magick\magick.exe', 'LICENSE', 'README.md', 'LICENSES\ICONS.md')) {
+            if (-not (Test-Path (Join-Path $tmp $f))) { throw "Missing in archive: $f" }
+          }
+
       - name: Release notes from CHANGELOG
         shell: pwsh
         run: |
@@ -72,7 +84,7 @@ jobs:
           if (-not $m.Success) { throw "No CHANGELOG section for $v" }
           $m.Groups[1].Value.Trim() | Set-Content dist/notes.md
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           body_path: dist/notes.md
           prerelease: ${{ contains(github.ref_name, '-') || startsWith(github.ref_name, 'v0.') }}

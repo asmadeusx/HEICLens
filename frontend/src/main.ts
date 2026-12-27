@@ -1,5 +1,6 @@
 import { applyI18n, t, setLang, getLang } from './i18n';
 import type { Key } from './i18n';
+import { formatExifValue } from './exifFormat';
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
@@ -751,55 +752,13 @@ const EXIF_ORIENTATION: Record<string, Key> = {
   '8': 'exif.orientation.8',
 };
 
-function fractionToNumber(v: string): number | null {
-  const m = /^(\d+)(?:\/(\d+))?$/.exec(v.trim());
-  if (!m) return null;
-  const a = Number(m[1]);
-  const b = m[2] ? Number(m[2]) : 1;
-  if (!b) return null;
-  return a / b;
-}
-
-function trimNum(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '');
-}
-
-function formatExifValue(k: string, v: string): string {
-  switch (k) {
-    case 'DateTimeOriginal':
-      return v.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3');
-    case 'Orientation': {
-      const key = EXIF_ORIENTATION[v];
-      return key ? t(key) : v;
-    }
-    case 'ColorSpace':
-      if (v === '1') return 'sRGB';
-      if (v === '65535') return t('exif.colorSpace.uncalibrated');
-      return v;
-    case 'FNumber': {
-      const n = fractionToNumber(v);
-      return n !== null ? `f/${trimNum(n)}` : v;
-    }
-    case 'FocalLength': {
-      const n = fractionToNumber(v);
-      return n !== null ? `${trimNum(n)} mm` : v;
-    }
-    case 'XResolution':
-    case 'YResolution': {
-      const n = fractionToNumber(v);
-      return n !== null ? `${trimNum(n)} dpi` : v;
-    }
-    case 'ExposureTime': {
-      const n = fractionToNumber(v);
-      if (n !== null && n > 0 && n < 1) {
-        const den = Math.round(1 / n);
-        if (Math.abs(1 / den - n) < 0.001) return `1/${den} s`;
-      }
-      return /^[\d.,]+$/.test(v) ? `${v} s` : v;
-    }
-    default:
-      return v;
+function formatExifDisplay(k: string, v: string): string {
+  if (k === 'Orientation') {
+    const key = EXIF_ORIENTATION[v];
+    return key ? t(key) : v;
   }
+  if (k === 'ColorSpace' && v === '65535') return t('exif.colorSpace.uncalibrated');
+  return formatExifValue(k, v);
 }
 
 function scheduleExifRefresh() {
@@ -860,7 +819,7 @@ async function refreshExif() {
     const label = EXIF_LABELS[k];
     dt.textContent = label ? t(label) : k;
     const dd = document.createElement('dd');
-    dd.textContent = formatExifValue(k, m[k]);
+    dd.textContent = formatExifDisplay(k, m[k]);
     row.append(dt, dd);
     exifList.appendChild(row);
   }

@@ -123,6 +123,105 @@ func TestOpenWithSystemValidation(t *testing.T) {
 	}
 }
 
+func TestSemverCompare(t *testing.T) {
+	if !isNewer("1.2.0", "1.1.9") || !isNewer("2.0.0", "1.99.99") || isNewer("1.2.0", "1.2.0") || isNewer("1.1.9", "1.2.0") {
+		t.Fatal("unexpected semver comparison")
+	}
+	if p := parseSemver("1.2.3-rc.1"); p != [3]int{1, 2, 3} {
+		t.Fatalf("parseSemver=%v", p)
+	}
+	if p := parseSemver("bad"); p != [3]int{} {
+		t.Fatalf("parseSemver bad=%v", p)
+	}
+}
+
+func TestSetSettingValueValidationAndPurge(t *testing.T) {
+	dir := t.TempDir()
+	app := NewApp(dir)
+	defer app.shutdown(context.Background())
+
+	for _, tc := range []struct{ k, v string }{
+		{"jpeg.quality", "0"},
+		{"jpeg.quality", "101"},
+		{"cache.max_mb", "-1"},
+		{"cache.purge_on_exit", "yes"},
+		{"slideshow.sec", "0"},
+		{"slideshow.sec", "61"},
+	} {
+		if err := app.SetSettingValue(tc.k, tc.v); err == nil {
+			t.Fatalf("expected error for %s=%s", tc.k, tc.v)
+		}
+	}
+	if err := app.SetSettingValue("jpeg.quality", " 80 "); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := app.store.GetSetting("jpeg.quality")
+	if err != nil || !ok || got != "80" {
+		t.Fatalf("quality got=%q ok=%v err=%v", got, ok, err)
+	}
+	src := filepath.Join(dir, "a.heic")
+	if err := os.WriteFile(src, []byte("heic"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fi, _ := os.Stat(src)
+	out := filepath.Join(app.store.Dir(), "a.jpg")
+	if err := os.WriteFile(out, []byte("jpg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.store.Put(src, out, fi.ModTime(), fi.Size()); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.SetSettingValue("jpeg.quality", "70"); err != nil {
+		t.Fatal(err)
+	}
+	if _, hit, _ := app.store.Get(src, fi.ModTime(), fi.Size()); hit {
+		t.Fatal("quality change must purge cache")
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatal("quality change must remove cached jpg")
+	}
+}
+
+func TestListDirDirectoryAndCacheName(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inner := filepath.Join(sub, "a.heic")
+	outer := filepath.Join(root, "b.heic")
+	_ = os.WriteFile(inner, []byte("a"), 0o644)
+	_ = os.WriteFile(outer, []byte("b"), 0o644)
+	app := NewApp(root)
+	defer app.shutdown(context.Background())
+
+	got, err := app.ListDir(sub)
+	if err != nil || len(got) != 1 || !samePathForTest(got[0], inner) {
+		t.Fatalf("ListDir(dir): got=%v err=%v", got, err)
+	}
+	got, err = app.ListDir(inner)
+	if err != nil || len(got) != 1 || !samePathForTest(got[0], inner) {
+		t.Fatalf("ListDir(file): got=%v err=%v", got, err)
+	}
+
+	fi, _ := os.Stat(inner)
+	n1 := cacheName(inner, fi)
+	n2 := cacheNameKey(inner, fi)
+	n3 := cacheNameKey(inner+"#frame=1", fi)
+	if n1 != n2 || len(n1) != 32 {
+		t.Fatalf("unexpected cacheName: %q %q len=%d", n1, n2, len(n1))
+	}
+	if n1 == n3 {
+		t.Fatal("frame cache keys must differ")
+	}
+}
+
+func samePathForTest(a, b string) bool {
+	aa, _ := filepath.Abs(a)
+	bb, _ := filepath.Abs(b)
+	return filepath.Clean(aa) == filepath.Clean(bb)
+}
+
 func TestMetaCacheStampAndEviction(t *testing.T) {
 	c := newMetaCache()
 	c.setExif("a", "s1", map[string]string{"Make": "X"})

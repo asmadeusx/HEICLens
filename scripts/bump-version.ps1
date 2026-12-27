@@ -12,13 +12,20 @@ $semver = '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$'
 $vFile  = Join-Path $root 'VERSION'
 $current = (Get-Content $vFile -Raw).Trim()
 
+function Set-Utf8NoBom([string]$Path, [string]$Text) {
+    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
 function Get-Places {
     $w = Get-Content (Join-Path $root 'wails.json') -Raw | ConvertFrom-Json
     $p = Get-Content (Join-Path $root 'frontend\package.json') -Raw | ConvertFrom-Json
+    $lockRaw = Get-Content (Join-Path $root 'frontend\package-lock.json') -Raw
+    $lockVersion = [regex]::Match($lockRaw, '"version":\s*"([^"]+)"').Groups[1].Value
     $d = Get-Content (Join-Path $root 'docs\version.json') -Raw | ConvertFrom-Json
     [ordered]@{
         'wails.json (info.productVersion)' = $w.info.productVersion
         'frontend/package.json'            = $p.version
+        'frontend/package-lock.json'       = $lockVersion
         'docs/version.json'                = $d.version
     }
 }
@@ -47,20 +54,25 @@ if ($Part) {
     if (-not $new -or $new -notmatch $semver) { throw "Usage: bump-version.ps1 0.2.0 | -Part minor [-Tag] [-Push]" }
 }
 
-Set-Content $vFile "$new`n" -Encoding utf8
+Set-Utf8NoBom $vFile "$new`n"
 
 $wPath = Join-Path $root 'wails.json'
 $w = Get-Content $wPath -Raw | ConvertFrom-Json
 $w.info.productVersion = $new
-$w | ConvertTo-Json -Depth 20 | Set-Content $wPath -Encoding utf8
+Set-Utf8NoBom $wPath (($w | ConvertTo-Json -Depth 20) + "`n")
 
 $pPath = Join-Path $root 'frontend\package.json'
 $p = Get-Content $pPath -Raw | ConvertFrom-Json
 $p.version = $new
-$p | ConvertTo-Json -Depth 20 | Set-Content $pPath -Encoding utf8
+Set-Utf8NoBom $pPath (($p | ConvertTo-Json -Depth 20) + "`n")
 
-@{ version = $new; date = (Get-Date -Format 'yyyy-MM-dd') } |
-    ConvertTo-Json | Set-Content (Join-Path $root 'docs\version.json') -Encoding utf8
+$lockPath = Join-Path $root 'frontend\package-lock.json'
+$lockRaw = Get-Content $lockPath -Raw
+$lockRe = [regex]'("version":\s*")[^"]+(")'
+$lockRaw = $lockRe.Replace($lockRaw, ('${1}' + $new + '${2}'), 2)
+Set-Utf8NoBom $lockPath $lockRaw
+
+Set-Utf8NoBom (Join-Path $root 'docs\version.json') (((@{ version = $new; date = (Get-Date -Format 'yyyy-MM-dd') }) | ConvertTo-Json) + "`n")
 
 $clPath = Join-Path $root 'CHANGELOG.md'
 $cl = Get-Content $clPath -Raw
@@ -69,13 +81,13 @@ if ($cl -notmatch [regex]::Escape("## [$new]")) {
     $idx = $cl.IndexOf("`n## [")
     if ($idx -ge 0) { $cl = $cl.Substring(0, $idx + 1) + $section + $cl.Substring($idx + 1) }
     else            { $cl = $cl.TrimEnd() + "`n`n" + $section }
-    Set-Content $clPath $cl -Encoding utf8
+    Set-Utf8NoBom $clPath $cl
 }
 
 Write-Host "Bumped: $current -> $new"
 
 if ($Tag) {
-    git -C $root add VERSION wails.json frontend/package.json docs/version.json CHANGELOG.md
+    git -C $root add VERSION wails.json frontend/package.json frontend/package-lock.json docs/version.json CHANGELOG.md
     git -C $root commit -m "chore: bump version to $new"
     git -C $root tag "v$new"
     Write-Host "Tagged v$new"

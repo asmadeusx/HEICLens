@@ -27,4 +27,33 @@ func TestConvertHEIC(t *testing.T) {
 	if err := Convert(mp, src, dst, 80); err != nil {
 		t.Fatalf("convert: %v", err)
 	}
+	if fi, err := os.Stat(dst); err != nil || fi.Size() == 0 {
+		t.Fatalf("converted file missing/empty: %v", err)
+	}
+	if err := Preview(mp, src, filepath.Join(t.TempDir(), "preview.jpg"), 0); err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+}
+
+func TestConvertAVIFWEBP(t *testing.T) {
+	mp := os.Getenv("HEICLENS_MAGICK")
+	if mp == "" {
+		t.Skip("HEICLENS_MAGICK not set")
+	}
+	for _, env := range []string{"HEICLENS_TEST_AVIF", "HEICLENS_TEST_WEBP"} {
+		src := os.Getenv(env)
+		if src == "" {
+			t.Skipf("%s not set", env)
+		}
+		if fi, err := os.Stat(src); err != nil || fi.Size() == 0 {
+			t.Skipf("fixture %s missing", src)
+		}
+		dst := filepath.Join(t.TempDir(), "out.jpg")
+		if err := Convert(mp, src, dst, 80); err != nil {
+			t.Fatalf("convert %s: %v", env, err)
+		}
+		if fi, err := os.Stat(dst); err != nil || fi.Size() == 0 {
+			t.Fatalf("%s converted file missing/empty: %v", env, err)
+		}
+	}
 }

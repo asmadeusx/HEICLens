@@ -73,6 +73,28 @@ func TestPrefetchWarmsNeighbors(t *testing.T) {
 	t.Fatal("neighbor not prefetched within 20s")
 }
 
+func TestGetPreviewURL(t *testing.T) {
+	src := os.Getenv("HEICLENS_TEST_HEIC")
+	if src == "" {
+		src = "testdata/sample.heic"
+	}
+	if fi, err := os.Stat(src); err != nil || fi.Size() == 0 {
+		t.Skip("no HEIC fixture")
+	}
+	if os.Getenv("HEICLENS_MAGICK") == "" {
+		t.Skip("HEICLENS_MAGICK not set")
+	}
+	app := NewApp(t.TempDir())
+	defer app.shutdown(context.Background())
+	url, err := app.GetPreview(src, 0)
+	if err != nil || url == "" {
+		t.Fatalf("GetPreview: url=%q err=%v", url, err)
+	}
+	if len(url) < len("/__img/") || url[:len("/__img/")] != "/__img/" {
+		t.Fatalf("unexpected preview url: %q", url)
+	}
+}
+
 func TestGetThumb(t *testing.T) {
 	src := os.Getenv("HEICLENS_TEST_HEIC")
 	if src == "" {
