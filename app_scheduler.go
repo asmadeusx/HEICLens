@@ -1,6 +1,9 @@
 package main
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 // conversionGate ограничивает число одновременных дочерних процессов ImageMagick.
 // Foreground-запрос (текущий кадр) имеет приоритет: при его появлении очередь
@@ -16,6 +19,7 @@ type conversionGate struct {
 	activeFG    int
 	activeBG    int
 	activeThumb int
+	bgCancel    context.CancelFunc
 
 	fgWait    []chan struct{}
 	bgWait    []chan bool
@@ -28,7 +32,11 @@ func newConversionGate() *conversionGate {
 
 func (g *conversionGate) acquireFG() {
 	g.mu.Lock()
-	// Foreground важнее: отменяем ещё не начатые фоновые задачи.
+	// Foreground важнее: отменяем активную и ещё не начатые фоновые задачи.
+	if g.bgCancel != nil {
+		g.bgCancel()
+		g.bgCancel = nil
+	}
 	for _, ch := range g.bgWait {
 		ch <- false
 	}
@@ -75,8 +83,21 @@ func (g *conversionGate) acquireBG() bool {
 	return <-ch
 }
 
+func (g *conversionGate) setBGCancel(cancel context.CancelFunc) {
+	g.mu.Lock()
+	g.bgCancel = cancel
+	g.mu.Unlock()
+}
+
+func (g *conversionGate) clearBGCancel() {
+	g.mu.Lock()
+	g.bgCancel = nil
+	g.mu.Unlock()
+}
+
 func (g *conversionGate) releaseBG() {
 	g.mu.Lock()
+	g.bgCancel = nil
 	if g.activeBG > 0 {
 		g.activeBG--
 	}

@@ -694,11 +694,19 @@ func (a *App) ensureDerived(src, dst string, gen func(src, dst string) error) er
 }
 
 func (a *App) generatePreview(src, dst string, frame, rotation int, background bool) error {
+	ctx := context.Background()
 	if background {
 		if !a.gate.acquireBG() {
 			return errPrefetchCanceled
 		}
-		defer a.gate.releaseBG()
+		bgCtx, cancel := context.WithCancel(context.Background())
+		ctx = bgCtx
+		a.gate.setBGCancel(cancel)
+		defer func() {
+			a.gate.clearBGCancel()
+			cancel()
+			a.gate.releaseBG()
+		}()
 	} else {
 		a.gate.acquireFG()
 		defer a.gate.releaseFG()
@@ -713,8 +721,11 @@ func (a *App) generatePreview(src, dst string, frame, rotation int, background b
 	}
 	tmp := f.Name()
 	_ = f.Close()
-	if err := magick.Preview(mp, src, tmp, frame, rotation); err != nil {
+	if err := magick.PreviewContext(ctx, mp, src, tmp, frame, rotation); err != nil {
 		_ = os.Remove(tmp)
+		if errors.Is(err, magick.ErrCanceled) {
+			return errPrefetchCanceled
+		}
 		return err
 	}
 	if err := os.Rename(tmp, dst); err != nil {
@@ -984,11 +995,19 @@ func (a *App) ensureConverted(path string, fi os.FileInfo, background bool, fram
 }
 
 func (a *App) runConversion(path, storeKey string, fi os.FileInfo, background bool, frame, rotation int) (string, error) {
+	ctx := context.Background()
 	if background {
 		if !a.gate.acquireBG() {
 			return "", errPrefetchCanceled
 		}
-		defer a.gate.releaseBG()
+		bgCtx, cancel := context.WithCancel(context.Background())
+		ctx = bgCtx
+		a.gate.setBGCancel(cancel)
+		defer func() {
+			a.gate.clearBGCancel()
+			cancel()
+			a.gate.releaseBG()
+		}()
 	} else {
 		a.gate.acquireFG()
 		defer a.gate.releaseFG()
@@ -1009,8 +1028,11 @@ func (a *App) runConversion(path, storeKey string, fi os.FileInfo, background bo
 	}
 	tmp := f.Name()
 	_ = f.Close()
-	if err := magick.ConvertFrame(mp, path, tmp, a.jpegQuality(), frame, rotation); err != nil {
+	if err := magick.ConvertFrameContext(ctx, mp, path, tmp, a.jpegQuality(), frame, rotation); err != nil {
 		_ = os.Remove(tmp)
+		if errors.Is(err, magick.ErrCanceled) {
+			return "", errPrefetchCanceled
+		}
 		return "", err
 	}
 	if err := os.Rename(tmp, out); err != nil {

@@ -360,6 +360,24 @@ func TestDeleteFileValidation(t *testing.T) {
 	}
 }
 
+func TestConversionGateCancelsActiveBackground(t *testing.T) {
+	g := newConversionGate()
+	if !g.acquireBG() {
+		t.Fatal("expected bg slot")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	g.setBGCancel(cancel)
+	g.acquireFG()
+	select {
+	case <-ctx.Done():
+	default:
+		t.Fatal("active background context must be canceled by foreground")
+	}
+	g.releaseFG()
+	g.releaseBG()
+}
+
 func TestConversionGateForegroundBeatsBackground(t *testing.T) {
 	g := newConversionGate()
 	if !g.acquireBG() {

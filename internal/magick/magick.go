@@ -3,6 +3,7 @@ package magick
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,10 @@ import (
 	"strings"
 	"time"
 )
+
+// ErrCanceled возвращается, когда родительский контекст конвертации отменён
+// (например, фоновый prefetch вытеснен foreground-запросом).
+var ErrCanceled = errors.New("conversion canceled")
 
 // Коды ошибок для i18n на фронтенде.
 const (
@@ -69,6 +74,12 @@ func Convert(mp, src, dst string, quality int) error {
 // ConvertFrame декодирует указанный кадр контейнера (0-based) в JPEG
 // с опциональным поворотом на rotation градусов (0/90/180/270).
 func ConvertFrame(mp, src, dst string, quality, frame, rotation int) error {
+	return ConvertFrameContext(context.Background(), mp, src, dst, quality, frame, rotation)
+}
+
+// ConvertFrameContext — как ConvertFrame, но процесс magick можно отменить
+// через parent context.
+func ConvertFrameContext(parent context.Context, mp, src, dst string, quality, frame, rotation int) error {
 	if quality <= 0 || quality > 100 {
 		quality = 80
 	}
@@ -76,7 +87,7 @@ func ConvertFrame(mp, src, dst string, quality, frame, rotation int) error {
 		frame = 0
 	}
 	rotation = normalizeRotation(rotation)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 	args := []string{
 		fmt.Sprintf("%s[%d]", src, frame),
@@ -93,6 +104,9 @@ func ConvertFrame(mp, src, dst string, quality, frame, rotation int) error {
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
+		if parent.Err() != nil {
+			return ErrCanceled
+		}
 		return &Error{Code: ErrCodeConvert, Detail: strings.TrimSpace(string(out)) + ": " + err.Error()}
 	}
 	return nil
@@ -113,11 +127,16 @@ func normalizeRotation(deg int) int {
 
 // Preview создаёт уменьшенную копию кадра (до 2560px) для быстрого показа.
 func Preview(mp, src, dst string, frame, rotation int) error {
+	return PreviewContext(context.Background(), mp, src, dst, frame, rotation)
+}
+
+// PreviewContext — как Preview, с отменой через parent context.
+func PreviewContext(parent context.Context, mp, src, dst string, frame, rotation int) error {
 	if frame < 0 {
 		frame = 0
 	}
 	rotation = normalizeRotation(rotation)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
 	args := []string{
 		fmt.Sprintf("%s[%d]", src, frame),
@@ -132,6 +151,9 @@ func Preview(mp, src, dst string, frame, rotation int) error {
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
+		if parent.Err() != nil {
+			return ErrCanceled
+		}
 		return &Error{Code: ErrCodeConvert, Detail: strings.TrimSpace(string(out)) + ": " + err.Error()}
 	}
 	return nil
