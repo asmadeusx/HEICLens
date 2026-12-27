@@ -154,6 +154,11 @@ func (s *Store) cleanup() {
 			}
 			continue
 		}
+		// legacy-имена кэша (16 hex, до SHA-256) больше не используются
+		if isLegacyCacheAsset(name) {
+			_ = os.Remove(full)
+			continue
+		}
 		lower := strings.ToLower(name)
 		if strings.HasSuffix(lower, "_thumb.jpg") || strings.HasSuffix(lower, "_preview.jpg") {
 			// миниатюры/превью вне таблицы учёта — берём на учёт
@@ -197,6 +202,25 @@ func (s *Store) cleanup() {
 			_, _ = s.db.Exec(`DELETE FROM thumbs WHERE path=?`, p)
 		}
 	}
+}
+
+func isLegacyCacheAsset(name string) bool {
+	lower := strings.ToLower(name)
+	if !strings.HasSuffix(lower, ".jpg") {
+		return false
+	}
+	base := strings.TrimSuffix(lower, ".jpg")
+	base = strings.TrimSuffix(base, "_thumb")
+	base = strings.TrimSuffix(base, "_preview")
+	if len(base) != 16 {
+		return false
+	}
+	for _, c := range base {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // RegisterThumb регистрирует/обновляет миниатюру в учёте размера и LRU.
@@ -415,9 +439,10 @@ func removeFilesParallel(files []string) {
 }
 
 // TrimToBytes удаляет наименее использованные JPG и миниатюры, пока суммарный
-// размер файлов кэша не станет <= limit. Новейшая запись сохраняется всегда,
-// даже если она одна превышает лимит. limit <= 0 — не ограничивать.
-func (s *Store) TrimToBytes(limit int64) (int, error) {
+// размер файлов кэша не станет <= limit. Если protect не задан, новейшая запись
+// сохраняется всегда (даже если она одна превышает лимит); protect позволяет
+// не удалить файл, который прямо сейчас отдаётся фронтенду. limit <= 0 — без лимита.
+func (s *Store) TrimToBytes(limit int64, protect ...string) (int, error) {
 	if limit <= 0 {
 		return 0, nil
 	}
@@ -497,9 +522,29 @@ func (s *Store) TrimToBytes(limit int64) (int, error) {
 		}
 		return items[i].path < items[j].path
 	})
-	for total > limit && len(items) > 1 {
-		it := items[0] // наименее свежий
-		items = items[1:]
+	protected := make(map[string]struct{}, len(protect)+1)
+	for _, p := range protect {
+		if p != "" {
+			protected[p] = struct{}{}
+		}
+	}
+	if len(protected) == 0 && len(items) > 0 {
+		protected[items[len(items)-1].path] = struct{}{}
+	}
+	for total > limit {
+		idx := -1
+		for i, it := range items {
+			if _, ok := protected[it.path]; ok {
+				continue
+			}
+			idx = i
+			break
+		}
+		if idx < 0 {
+			break // остались только защищённые файлы
+		}
+		it := items[idx]
+		items = append(items[:idx], items[idx+1:]...)
 		total -= it.size
 		_ = os.Remove(it.path)
 		if it.kind == "jpg" {

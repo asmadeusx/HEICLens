@@ -221,6 +221,77 @@ func TestTrimIncludesThumbs(t *testing.T) {
 	}
 }
 
+func TestTrimToBytesProtectsPath(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	oldPath := filepath.Join(dir, "old.jpg")
+	newPath := filepath.Join(dir, "new.jpg")
+	if err := os.WriteFile(oldPath, make([]byte, 1000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(newPath, make([]byte, 2000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(oldPath, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put("src-old", oldPath, oldTime, 1000); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put("src-new", newPath, time.Now(), 2000); err != nil {
+		t.Fatal(err)
+	}
+	// protected старый файл должен остаться, даже если он самый старый.
+	n, err := s.TrimToBytes(1500, oldPath)
+	if err != nil || n != 1 {
+		t.Fatalf("trim protect: n=%d err=%v", n, err)
+	}
+	if _, err := os.Stat(oldPath); err != nil {
+		t.Fatal("protected file must survive trim")
+	}
+	if _, err := os.Stat(newPath); !os.IsNotExist(err) {
+		t.Fatal("unprotected newest file should be evicted when limit demands")
+	}
+}
+
+func TestCleanupRemovesLegacy16HexCache(t *testing.T) {
+	dir := t.TempDir()
+	cacheDir := filepath.Join(dir, ".cache")
+	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacy := []string{
+		"0123456789abcdef.jpg",
+		"0123456789abcdef_thumb.jpg",
+		"0123456789abcdef_preview.jpg",
+	}
+	fresh := "0123456789abcdef0123456789abcdef.jpg"
+	for _, name := range append(append([]string{}, legacy...), fresh) {
+		if err := os.WriteFile(filepath.Join(cacheDir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, name := range legacy {
+		if _, err := os.Stat(filepath.Join(cacheDir, name)); !os.IsNotExist(err) {
+			t.Fatalf("legacy asset must be removed: %s", name)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, fresh)); err != nil {
+		t.Fatal("32-hex cache file must survive cleanup")
+	}
+}
+
 func TestPurgeRemovesOldThumbs(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)

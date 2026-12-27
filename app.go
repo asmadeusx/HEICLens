@@ -535,7 +535,7 @@ func (a *App) GetThumb(path string) (string, error) {
 			return "", err
 		}
 		_ = a.store.RegisterThumb(tp)
-		a.trimCache()
+		a.trimCache(tp)
 	} else {
 		_ = a.store.RegisterThumb(tp) // touch для LRU
 	}
@@ -575,7 +575,7 @@ func (a *App) previewURL(path string, frame int, background bool) (string, error
 			return "", err
 		}
 		_ = a.store.RegisterThumb(pp)
-		a.trimCache()
+		a.trimCache(pp)
 	} else {
 		_ = a.store.RegisterThumb(pp) // touch для LRU
 	}
@@ -914,12 +914,13 @@ func (a *App) runConversion(path, storeKey string, fi os.FileInfo, background bo
 		_ = os.Remove(out)
 		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
 	}
-	a.trimCache()
+	a.trimCache(out)
 	return out, nil
 }
 
 // trimCache применяет лимит cache.max_mb сразу после пополнения кэша.
-func (a *App) trimCache() {
+// protect — файл, который сейчас отдаётся/будет отдан фронтенду и не должен быть удалён.
+func (a *App) trimCache(protect ...string) {
 	if a.store == nil {
 		return
 	}
@@ -933,7 +934,7 @@ func (a *App) trimCache() {
 	}
 	a.trimMu.Lock()
 	defer a.trimMu.Unlock()
-	_, _ = a.store.TrimToBytes(int64(mb) << 20)
+	_, _ = a.store.TrimToBytes(int64(mb)<<20, protect...)
 }
 
 func cacheName(path string, fi os.FileInfo) string {
