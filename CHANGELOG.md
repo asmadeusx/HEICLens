@@ -2,6 +2,27 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/), версии — [SemVer](https://semver.org/).
 
+## [1.1.0] - 2026-12-27
+
+### Added
+- Single instance: повторный запуск разворачивает существующее окно и передаёт ему путь из аргументов.
+- Открытие файла/папки из командной строки и через «Открыть с помощью» (`HEICLens.exe photo.heic`).
+- Портативный профиль WebView2 в `.cache\webview`: тема, язык и режим ленты больше не пишутся в `%APPDATA%`.
+- `GetImagePrefetch` для фонового прогрева соседей и `conversionGate` — ограничение параллелизма ImageMagick (foreground 2, prefetch 1, миниатюры 1).
+- Учёт миниатюр в кэше (таблица `thumbs`), очистка по TTL/лимиту, startup-cleanup legacy-миниатюр, старых temp-файлов и осиротевших JPG.
+- `GetFileStamp` — инвалидация фронтенд-кэша изображений по mtime (нс) + размеру.
+
+### Fixed
+- `ensureConverted`/`GetThumb`: single-flight, приоритет текущего кадра над prefetch, отмена очереди prefetch при foreground-запросе, атомарная запись temp → rename.
+- `OpenHEIC` больше не конвертирует файл и не делает prefetch; удалён мёртвый `OpenResult.ImageURL`.
+- Лимит кэша применяется сразу после `Put`/новой миниатюры, а не только на старте/при смене настройки; `PurgeAll`/`TrimToBytes` больше не держат открытый курсор при DELETE; новейшая запись сохраняется даже при превышении лимита.
+- Фронтенд-кэш изображений ключуется `путь|stamp`, сбрасывается при закрытии настроек; `cacheName` и SQLite `src_mtime` переведены на наносекунды.
+- Ошибки `open()` сохраняют текущий просмотр; ошибка/таймаут `show()` откатывает позицию или сбрасывает сцену.
+- CI: устойчивая загрузка HEIC-фикстуры (raw.githubusercontent.com, retry, проверка `ftyp*`).
+
+### Tests
+- `TestConversionGateForegroundBeatsBackground`, `TestConversionGateForegroundWaitQueue`, `TestGetFileStampChangesOnModify`, `TestFirstOpenArgAndQueue`; тесты кэша для миниатюр, TTL, `PurgeAll` и cleanup.
+
 ## [1.0.1] - 2026-12-27
 
 ### Fixed
