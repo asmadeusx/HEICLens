@@ -300,9 +300,9 @@ dialog pre {
   border-radius: 50%;
   margin-right: 6px;
   box-shadow: 0 0 10px var(--glow);
-  animation: pulse 1.5s infinite;
+  animation: pulse-dot 1.5s infinite;
 }
-@keyframes pulse { 50% { opacity: 0.3; } }
+@keyframes pulse-dot { 50% { opacity: 0.3; } }
 
 /* --- тосты: glass+glow пилюля, вне потока (никакого сдвига layout) --- */
 .toast {
@@ -538,16 +538,6 @@ dialog#settingsDlg .dlg-actions {
 .filmstrip.carousel .thumb:not(.active) {
   transform: scale(0.8);
   opacity: 0.5;
-}
-.filmstrip.carousel .thumb {
-  transition: transform 0.25s ease, opacity 0.25s ease;
-}
-.filmstrip.carousel .thumb.active {
-  transform: scale(1.3);
-}
-.filmstrip.carousel .thumb:not(.active) {
-  transform: scale(0.82);
-  opacity: 0.55;
 }
 
 .live-badge {

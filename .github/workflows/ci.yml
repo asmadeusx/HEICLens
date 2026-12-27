@@ -50,19 +50,20 @@ jobs:
         run: |
           $f = & build/bin/magick/magick.exe -list format
           if (-not ($f | Select-String 'HEIC')) { throw 'No HEIC support in this magick build!' }
-      - name: Bundle frontend
-        shell: pwsh
+      - name: Build frontend
+        working-directory: frontend
         run: |
-          New-Item -ItemType Directory -Force frontend/dist | Out-Null
-          Copy-Item -Recurse frontend/index.html, frontend/assets, frontend/src frontend/dist/
-      - run: wails build -platform windows/amd64
+          npm ci
+          npm run build
+      - run: wails build -platform windows/amd64 -s
       - name: Ensure HEIC fixture
         shell: pwsh
         run: ./scripts/get-fixture.ps1
-      - name: Integration test (real magick + sample.heic)
-        run: go test -tags integration ./internal/magick/...
+      - name: Integration tests (real magick + sample.heic)
+        run: go test -tags integration ./...
         env:
           HEICLENS_MAGICK: ${{ github.workspace }}\build\bin\magick\magick.exe
+          HEICLENS_TEST_HEIC: ${{ github.workspace }}\testdata\sample.heic
       - name: Smoke --version
         shell: pwsh
         run: |

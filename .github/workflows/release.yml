@@ -21,16 +21,12 @@ jobs:
           if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag != VERSION (v$v)" }
           ./scripts/bump-version.ps1 -Check
 
-      - name: Ensure frontend/dist stub for go:embed
-        shell: pwsh
+      - name: Build frontend
+        working-directory: frontend
         run: |
-          New-Item -ItemType Directory -Force frontend/dist | Out-Null
-          New-Item -ItemType File -Force frontend/dist/.gitkeep | Out-Null
-      - name: Ensure frontend/dist stub for go:embed
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force frontend/dist | Out-Null
-          New-Item -ItemType File -Force frontend/dist/.gitkeep | Out-Null
+          npm ci
+          npm run build
+
       - run: go test ./...
       - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
 
@@ -40,7 +36,7 @@ jobs:
           $v = (Get-Content VERSION -Raw).Trim()
           $pkg = "heiclens/internal/version"
           $ld = "-X $pkg.Version=$v -X $pkg.Commit=$('${{ github.sha }}'.Substring(0,7)) -X $pkg.Date=$(Get-Date -Format yyyy-MM-dd)"
-          wails build -platform windows/amd64 -clean -ldflags $ld
+          wails build -platform windows/amd64 -clean -s -ldflags $ld
 
       - name: Get ImageMagick + verify HEIC
         shell: pwsh

@@ -177,12 +177,53 @@ func (a *App) Settings() (map[string]string, error) {
 	return m, err
 }
 
+// validateSettingValue проверяет и нормализует известные настройки.
+// Неизвестные ключи (геометрия окна, last.path) сохраняются как есть.
+func validateSettingValue(key, value string) (string, error) {
+	value = strings.TrimSpace(value)
+	fail := func() (string, error) {
+		return "", &appError{Code: "invalidSetting", Detail: key + "=" + value}
+	}
+	switch key {
+	case "jpeg.quality":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 100 {
+			return fail()
+		}
+		return strconv.Itoa(n), nil
+	case "cache.max_mb":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 0 {
+			return fail()
+		}
+		return strconv.Itoa(n), nil
+	case "cache.purge_on_exit":
+		if value != "0" && value != "1" {
+			return fail()
+		}
+		return value, nil
+	case "slideshow.sec":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 60 {
+			return fail()
+		}
+		return strconv.Itoa(n), nil
+	default:
+		return value, nil
+	}
+}
+
 // SetSettingValue сохраняет настройку из диалога. Смена качества чистит кэш,
 // чтобы старые jpg не отдавались под новым качеством; смена лимита триммит сразу.
 func (a *App) SetSettingValue(key, value string) error {
 	if a.store == nil {
 		return &appError{Code: "cacheFailed", Detail: "store not initialized"}
 	}
+	norm, err := validateSettingValue(key, value)
+	if err != nil {
+		return err
+	}
+	value = norm
 	old, had, _ := a.store.GetSetting(key)
 	if err := a.store.SetSetting(key, value); err != nil {
 		return &appError{Code: "cacheFailed", Detail: err.Error()}

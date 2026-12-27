@@ -1,5 +1,5 @@
 import { applyI18n, t, setLang, getLang } from './i18n';
-import { getTheme, toggleTheme } from './theme';
+import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
 import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir } from '../wailsjs/go/main/App';
@@ -29,6 +29,9 @@ const slideshowBtn = $('slideshowBtn');
 // --- состояние навигации ---
 let items: string[] = [];
 let itemsDir = '';
+let itemsSig = '';
+let listRev = 0;
+let fillGen = 0;
 let pos = -1;
 let currentPath: string | null = null;
 let openSeq = 0;
@@ -57,8 +60,9 @@ function showError(msg: string) { showToast(msg, 'error'); }
 
 // --- тема ---
 function syncTheme() {
-  $('themeToggle').textContent = getTheme() === 'dark' ? '☀' : '🌙';
-  $('themeToggle').title = t('theme.toggle');
+  const resolved = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  $('themeToggle').textContent = resolved === 'dark' ? '☀' : '🌙';
+  $('themeToggle').title = t(resolved === 'dark' ? 'theme.toLight' : 'theme.toDark');
 }
 syncTheme();
 $('themeToggle').addEventListener('click', () => { toggleTheme(); syncTheme(); });
@@ -75,7 +79,7 @@ async function loadSlideSec() {
   try {
     const s = await Settings();
     const v = parseInt(s['slideshow.sec'] || '3', 10);
-    slideSec = isNaN(v) || v < 1 ? 3 : v;
+    slideSec = isNaN(v) ? 3 : Math.min(Math.max(v, 1), 60);
   } catch { slideSec = 3; }
 }
 function syncSlideshowBtn() {
@@ -170,9 +174,14 @@ function samePath(a: string, b: string): boolean {
 
 async function loadItems(path: string): Promise<void> {
   const dir = (await IsDir(path)) ? path : dirOf(path);
-  if (dir === itemsDir && items.length) return;
-  items = await ListDir(path);
+  const next = await ListDir(path);
+  const sig = dir + '\n' + next.join('\n');
+  items = next;
   itemsDir = dir;
+  if (sig !== itemsSig) {
+    itemsSig = sig;
+    listRev++;
+  }
 }
 
 // --- кэш изображений (LRU на 8) ---
@@ -250,6 +259,7 @@ function spinnerLabel(): HTMLSpanElement | null {
   return $('spinner').querySelector('span[data-i18n]');
 }
 function showSpinnerDelayed() {
+  if (spinnerTimer) clearTimeout(spinnerTimer);
   spinnerTimer = window.setTimeout(() => $('spinner').classList.remove('hidden'), 150);
 }
 function startSpinnerClock() {
@@ -257,7 +267,7 @@ function startSpinnerClock() {
   if (spinnerTick) clearInterval(spinnerTick);
   spinnerTick = window.setInterval(() => {
     const l = spinnerLabel();
-    if (l) l.textContent = `${t('loading')} ${Math.round((Date.now() - started) / 1000)} с`;
+    if (l) l.textContent = `${t('loading')} ${Math.round((Date.now() - started) / 1000)} ${t('loading.seconds')}`;
   }, 1000);
 }
 function stopSpinnerClock() {
@@ -311,17 +321,20 @@ async function checkLivePhoto(path: string) {
 
 function show(path: string) {
   if (!path) return;
+  const seq = ++openSeq;
   const hit = imgCache.get(path);
   if (hit) {
+    stopSpinnerClock();
+    hideSpinner();
     applyNow(path, hit);
     scheduleMeta(path);
     return;
   }
-  const seq = ++openSeq;
   showSpinnerDelayed();
   startSpinnerClock();
   const guard = window.setTimeout(() => {
     if (seq !== openSeq) return;
+    openSeq++; // поздний ответ уже не должен перетирать состояние после таймаута
     hideSpinner();
     stopSpinnerClock();
     showError(t('error.openTimeout'));
@@ -388,14 +401,18 @@ function mountThumbs() {
 }
 
 function renderFilmstrip() {
-  if (filmstrip.dataset.dir === itemsDir) {
+  const key = `${itemsDir}#${listRev}`;
+  if (filmstrip.dataset.dir === key) {
     syncFilmstripActive();
     return;
   }
-  filmstrip.dataset.dir = itemsDir;
+  filmstrip.dataset.dir = key;
+  fillGen++; // останавливаем воркеров предыдущей папки
   thumbItems = [];
   thumbEls.clear();
+  $('thumbProgress').classList.add('hidden');
   if (items.length < 2) {
+    filmstrip.innerHTML = '';
     filmstrip.classList.add('hidden');
     return;
   }
@@ -437,7 +454,6 @@ function priorityOrder(): string[] {
   return order;
 }
 
-let fillGen = 0;
 async function fillThumbs(paths: string[]) {
   const gen = ++fillGen;
   const queue = [...paths];
@@ -571,8 +587,13 @@ bindHold($('nextBtn'), 1);
 
 // --- клавиатура ---
 document.addEventListener('keydown', e => {
-  const tag = (e.target as HTMLElement)?.tagName;
+  if (document.querySelector('dialog[open]')) return;
+  const target = e.target as HTMLElement | null;
+  const tag = target?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (target?.isContentEditable) return;
+  // Space/Enter на сфокусированной кнопке/ссылке должны активировать её, а не листать кадры.
+  if ((e.key === ' ' || e.key === 'Enter') && target?.closest?.('button, a, summary, [role="button"]')) return;
   if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); return; }
   if (e.code === 'KeyV') { e.preventDefault(); cycleStripMode(); return; }
   if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) stopSlideshow();
@@ -621,7 +642,6 @@ let imgW = 0, imgH = 0;
 let scale = 1, fitScale = 1, panX = 0, panY = 0;
 let mode: 'fit' | 'custom' = 'fit';
 let raf = 0;
-let fullscreen = false;
 
 function applyTransform() {
   const r = stage.getBoundingClientRect();
@@ -667,9 +687,8 @@ function zoomAtCenter(next: number) {
   zoomAt(r.width / 2, r.height / 2, next);
 }
 function toggleFullscreen() {
-  fullscreen = !fullscreen;
-  if (fullscreen) void document.documentElement.requestFullscreen();
-  else void document.exitFullscreen();
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else void document.documentElement.requestFullscreen();
 }
 
 new ResizeObserver(computeFit).observe(stage);
@@ -758,6 +777,7 @@ $('settingsBtn').addEventListener('click', () => {
 // openSettings резолвится при ОТКРЫТИИ диалога, не при сохранении:
 // интервал перечитываем по close (после «Сохранить» или ✕) и применяем к идущему показу.
 $('settingsDlg').addEventListener('close', () => {
+  syncTheme();
   void loadSlideSec().then(() => { if (slideOn) startSlideshow(); });
 });
 $('aboutBtn').addEventListener('click', () => ($('aboutDlg') as HTMLDialogElement).showModal());
