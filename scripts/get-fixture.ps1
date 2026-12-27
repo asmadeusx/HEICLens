@@ -1,5 +1,6 @@
 param(
-    [string]$Dest = "$PSScriptRoot\..\testdata\sample.heic"
+    [string]$Dest = "$PSScriptRoot\..\testdata\sample.heic",
+    [string]$Sha256 = '335699d7ba7b4b4581aed0d995aefa57ef1e6771b66595719768cd313fa2430c'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -15,7 +16,9 @@ function Test-Fixture {
     if ((Get-Item $Path).Length -lt 16) { return $false }
     $b = [System.IO.File]::ReadAllBytes($Path)
     $brand = [System.Text.Encoding]::ASCII.GetString($b, 4, 8)
-    return $brand -like 'ftyp*'
+    if ($brand -notlike 'ftyp*') { return $false }
+    $hash = (Get-FileHash $Path -Algorithm SHA256).Hash.ToLower()
+    return $hash -eq $Sha256.ToLower()
 }
 
 if (Test-Fixture $Dest) { exit 0 }
@@ -36,7 +39,7 @@ foreach ($attempt in 1..5) {
                 Write-Host "Fixture ready: $Dest ($size bytes)"
                 exit 0
             }
-            $lastErr = "Downloaded file is not HEIF (from $url)"
+            $lastErr = "Downloaded file failed HEIF/SHA-256 validation (from $url)"
         } catch {
             $lastErr = $_.Exception.Message
         }

@@ -2,6 +2,22 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/), версии — [SemVer](https://semver.org/).
 
+## [1.6.0] - 2026-12-27
+
+### Added
+- Релизная цепочка доверия: SPDX SBOM (Syft), build provenance attestation (`gh attestation verify`), опциональная Authenticode-подпись через секреты `WIN_CERT_PFX_BASE64`/`WIN_CERT_PASSWORD`, `SHA256SUMS.txt` покрывает архив и SBOM.
+- CI: `staticcheck` и `govulncheck`, тесты JS лендинга и классификатора Dependabot, проверка SHA-256 для загрузок ImageMagick и HEIC-фикстуры.
+- Dependabot: группы minor/patch для actions/Go/npm и авто-мерж patch-обновлений после зелёного CI (`workflow_run`).
+- Документация: README RU/EN с бейджами, скриншотами, известными ограничениями и проверкой релиза; обновлены SECURITY и CONTRIBUTING.
+
+### Changed
+- `check-i18n.mjs` рекурсивно проверяет TS и динамические ключи, а также `data-i18n-content`; добавлен DOM-стенд `test-landing.mjs`.
+- `get-magick.ps1` передаёт `-Dir` в `trim-magick.ps1`; загрузки сверяются с закреплёнными SHA-256 до распаковки/использования.
+- FAQ и fallback-текст лендинга обновлены под архив ~19 МБ; roadmap отмечает SBOM/подпись/виртуализацию как готовые.
+
+### Fixed
+- `bump-version.ps1` читает/пишет файлы как UTF-8 и обновляет версии в JSON regex-заменой без переформатирования и потери не-ASCII символов (в Windows PowerShell 5.1 кириллица в CHANGELOG и `©` в `wails.json` больше не портятся); тест проверяет UTF-8 и форматирование.
+
 ## [1.5.1] - 2026-12-27
 
 ### Changed

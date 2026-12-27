@@ -21,6 +21,8 @@ go test ./...
 ./scripts/bump-version.ps1 -Check
 ./scripts/test-bump-version.ps1
 node scripts/check-i18n.mjs
+node scripts/test-landing.mjs
+node scripts/test-dependabot-auto-merge.mjs
 ```
 
 Интеграционные тесты (нужны ImageMagick и фикстуры):

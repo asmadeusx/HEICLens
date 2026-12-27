@@ -28,6 +28,17 @@ jobs:
           New-Item -ItemType File -Force frontend/dist/.gitkeep | Out-Null
       - run: go vet ./...
       - run: go test ./...
+      - name: Install linters
+        shell: pwsh
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      - name: staticcheck
+        shell: pwsh
+        run: '& "$(go env GOPATH)\bin\staticcheck.exe" ./...'
+      - name: govulncheck
+        shell: pwsh
+        run: '& "$(go env GOPATH)\bin\govulncheck.exe" ./...'
 
   frontend:
     runs-on: ubuntu-latest
@@ -39,6 +50,10 @@ jobs:
       - run: npm ci
       - name: Check i18n keys
         run: node ../scripts/check-i18n.mjs
+      - name: Landing JS tests
+        run: node ../scripts/test-landing.mjs
+      - name: Dependabot auto-merge tests
+        run: node ../scripts/test-dependabot-auto-merge.mjs
       - run: npm audit --audit-level=high
       - run: npx tsc --noEmit
       - run: npm test

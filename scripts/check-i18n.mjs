@@ -35,19 +35,45 @@ function usedKeysFromHtml(file) {
   for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) keys.add(m[1]);
   for (const m of html.matchAll(/data-i18n-placeholder="([^"]+)"/g)) keys.add(m[1]);
   for (const m of html.matchAll(/data-i18n-alt="([^"]+)"/g)) keys.add(m[1]);
+  for (const m of html.matchAll(/data-i18n-content="([^"]+)"/g)) keys.add(m[1]);
   return keys;
+}
+
+const NON_I18N_DOTTED = new Set(['slideshow.sec', 'cache.max_mb', 'cache.purge_on_exit', 'jpeg.quality', 'log.enabled', 'last.path']);
+
+function usedDynamicKeys(files, namespaces) {
+  const keys = new Set();
+  for (const file of files) {
+    const src = fs.readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/['"`]([a-z][A-Za-z0-9]*\.[A-Za-z0-9_.]+)['"`]/g)) {
+      const key = m[1];
+      if (NON_I18N_DOTTED.has(key)) continue;
+      if (namespaces.has(key.split('.')[0])) keys.add(key);
+    }
+  }
+  return keys;
+}
+
+function listFiles(dir, ext) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'e2e') continue;
+      out.push(...listFiles(full, ext));
+    } else if (entry.name.endsWith(ext)) {
+      out.push(full);
+    }
+  }
+  return out;
 }
 
 function usedKeysFromTs(dir) {
   const keys = new Set();
-  for (const name of fs.readdirSync(dir)) {
-    if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue;
-    const src = fs.readFileSync(path.join(dir, name), 'utf8');
+  const files = listFiles(dir, '.ts').filter(f => !f.endsWith('.test.ts') && !f.endsWith('i18n.ts'));
+  for (const file of files) {
+    const src = fs.readFileSync(file, 'utf8');
     for (const m of src.matchAll(/\bt\(\s*'([^']+)'/g)) keys.add(m[1]);
-    for (const m of src.matchAll(/\bt\(\s*(?:[^)]*?\?|\?)\s*'([^']+)'\s*:\s*'([^']+)'/g)) {
-      keys.add(m[1]);
-      keys.add(m[2]);
-    }
   }
   return keys;
 }
@@ -75,19 +101,28 @@ function check(name, ru, en, used) {
 
 let failed = 0;
 const app = parseDict(path.join(root, 'frontend/src/i18n.ts'), ['ru', 'en']);
+const appNamespaces = new Set([...app.ru].map(k => k.split('.')[0]));
 const appUsed = new Set([
   ...usedKeysFromHtml(path.join(root, 'frontend/index.html')),
   ...usedKeysFromTs(path.join(root, 'frontend/src')),
+  ...usedDynamicKeys(
+    [
+      ...listFiles(path.join(root, 'frontend/src'), '.ts').filter(f => !f.endsWith('.test.ts') && !f.endsWith('i18n.ts')),
+    ],
+    appNamespaces,
+  ),
 ]);
 failed += check('app', app.ru, app.en, appUsed);
 
 const docs = parseDict(path.join(root, 'docs/assets/js/i18n.js'), ['ru', 'en']);
+const docsNamespaces = new Set([...docs.ru].map(k => k.split('.')[0]));
 const docsUsed = new Set();
 for (const name of fs.readdirSync(path.join(root, 'docs'))) {
   if (name.endsWith('.html')) {
     for (const k of usedKeysFromHtml(path.join(root, 'docs', name))) docsUsed.add(k);
   }
 }
+for (const k of usedDynamicKeys([path.join(root, 'docs/assets/js/main.js')], docsNamespaces)) docsUsed.add(k);
 failed += check('landing', docs.ru, docs.en, docsUsed);
 
 if (failed) process.exit(1);

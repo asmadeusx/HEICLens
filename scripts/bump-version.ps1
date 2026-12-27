@@ -10,18 +10,23 @@ $ErrorActionPreference = 'Stop'
 $root   = Split-Path $PSScriptRoot -Parent
 $semver = '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$'
 $vFile  = Join-Path $root 'VERSION'
-$current = (Get-Content $vFile -Raw).Trim()
+
+function Read-Utf8([string]$Path) {
+    return [System.IO.File]::ReadAllText($Path, (New-Object System.Text.UTF8Encoding($false)))
+}
 
 function Set-Utf8NoBom([string]$Path, [string]$Text) {
     [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
 }
 
+$current = (Read-Utf8 $vFile).Trim()
+
 function Get-Places {
-    $w = Get-Content (Join-Path $root 'wails.json') -Raw | ConvertFrom-Json
-    $p = Get-Content (Join-Path $root 'frontend\package.json') -Raw | ConvertFrom-Json
-    $lockRaw = Get-Content (Join-Path $root 'frontend\package-lock.json') -Raw
+    $w = Read-Utf8 (Join-Path $root 'wails.json') | ConvertFrom-Json
+    $p = Read-Utf8 (Join-Path $root 'frontend\package.json') | ConvertFrom-Json
+    $lockRaw = Read-Utf8 (Join-Path $root 'frontend\package-lock.json')
     $lockVersion = [regex]::Match($lockRaw, '"version":\s*"([^"]+)"').Groups[1].Value
-    $d = Get-Content (Join-Path $root 'docs\version.json') -Raw | ConvertFrom-Json
+    $d = Read-Utf8 (Join-Path $root 'docs\version.json') | ConvertFrom-Json
     [ordered]@{
         'wails.json (info.productVersion)' = $w.info.productVersion
         'frontend/package.json'            = $p.version
@@ -56,26 +61,22 @@ if ($Part) {
 
 Set-Utf8NoBom $vFile "$new`n"
 
-$wPath = Join-Path $root 'wails.json'
-$w = Get-Content $wPath -Raw | ConvertFrom-Json
-$w.info.productVersion = $new
-Set-Utf8NoBom $wPath (($w | ConvertTo-Json -Depth 20) + "`n")
+function Set-JsonField([string]$Path, [string]$Field, [string]$Value, [int]$Count = 1) {
+    $raw = Read-Utf8 $Path
+    $re = [regex]('("' + [regex]::Escape($Field) + '":\s*")[^"]+(")')
+    if (-not $re.IsMatch($raw)) { throw "Field '$Field' not found in $Path" }
+    $updated = $re.Replace($raw, ('${1}' + $Value + '${2}'), $Count)
+    Set-Utf8NoBom $Path $updated
+}
 
-$pPath = Join-Path $root 'frontend\package.json'
-$p = Get-Content $pPath -Raw | ConvertFrom-Json
-$p.version = $new
-Set-Utf8NoBom $pPath (($p | ConvertTo-Json -Depth 20) + "`n")
-
-$lockPath = Join-Path $root 'frontend\package-lock.json'
-$lockRaw = Get-Content $lockPath -Raw
-$lockRe = [regex]'("version":\s*")[^"]+(")'
-$lockRaw = $lockRe.Replace($lockRaw, ('${1}' + $new + '${2}'), 2)
-Set-Utf8NoBom $lockPath $lockRaw
-
-Set-Utf8NoBom (Join-Path $root 'docs\version.json') (((@{ version = $new; date = (Get-Date -Format 'yyyy-MM-dd') }) | ConvertTo-Json) + "`n")
+Set-JsonField (Join-Path $root 'wails.json') 'productVersion' $new
+Set-JsonField (Join-Path $root 'frontend\package.json') 'version' $new
+Set-JsonField (Join-Path $root 'frontend\package-lock.json') 'version' $new 2
+Set-JsonField (Join-Path $root 'docs\version.json') 'version' $new
+Set-JsonField (Join-Path $root 'docs\version.json') 'date' (Get-Date -Format 'yyyy-MM-dd')
 
 $clPath = Join-Path $root 'CHANGELOG.md'
-$cl = Get-Content $clPath -Raw
+$cl = Read-Utf8 $clPath
 if ($cl -notmatch [regex]::Escape("## [$new]")) {
     $section = "## [$new] - $(Get-Date -Format 'yyyy-MM-dd')`n`n### Added`n- `n`n"
     $idx = $cl.IndexOf("`n## [")

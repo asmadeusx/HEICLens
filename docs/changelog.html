@@ -69,6 +69,19 @@
       <div class="timeline">
         <article class="release glass reveal">
           <div class="release-head">
+            <span class="badge">v1.6.0</span>
+            <h3>Release trust &amp; CI</h3>
+            <span class="release-date">2026-12-27</span>
+          </div>
+          <ul>
+            <li data-i18n="changelog.c160_1">SPDX SBOM, build provenance attestation, опциональная Authenticode-подпись и SHA-256 для архива и SBOM</li>
+            <li data-i18n="changelog.c160_2">CI: staticcheck, govulncheck, SHA-256 загрузок, тесты лендинга и Dependabot auto-merge</li>
+            <li data-i18n="changelog.c160_3">Dependabot: группы minor/patch и авто-мерж patch-обновлений после зелёного CI</li>
+            <li data-i18n="changelog.c160_4">README/SECURITY: известные ограничения и проверка релиза; исправлен UTF-8 в bump-version</li>
+          </ul>
+        </article>
+        <article class="release glass reveal">
+          <div class="release-head">
             <span class="badge">v1.5.1</span>
             <h3>Slim packaging</h3>
             <span class="release-date">2026-12-27</span>
@@ -171,9 +184,10 @@
         <div class="roadmap-item glass reveal done"><span class="dot"></span><span data-i18n="changelog.r1">Удаление в корзину, поворот, недавние/избранное, фильтр и сортировка</span></div>
         <div class="roadmap-item glass reveal done"><span class="dot"></span><span data-i18n="changelog.r2">Автообновление папки через watcher, F5, улучшенная EXIF-панель</span></div>
         <div class="roadmap-item glass reveal done"><span class="dot"></span><span data-i18n="changelog.r3">E2E-тесты UI (Playwright), тема лендинга и страница changelog</span></div>
-        <div class="roadmap-item glass reveal"><span class="dot"></span><span data-i18n="changelog.r4">Замена движка на heif-convert (~10 МБ) — исследование</span></div>
-        <div class="roadmap-item glass reveal"><span class="dot"></span><span data-i18n="changelog.r5">Подпись релиза, SBOM, ARM64</span></div>
-        <div class="roadmap-item glass reveal"><span class="dot"></span><span data-i18n="changelog.r6">Виртуализация ленты для папок 10k+ файлов</span></div>
+        <div class="roadmap-item glass reveal done"><span class="dot"></span><span data-i18n="changelog.r4">Замена движка на heif-convert — пересмотрено, нерентабельно</span></div>
+        <div class="roadmap-item glass reveal done"><span class="dot"></span><span data-i18n="changelog.r5">SBOM, build provenance, опциональная подпись релиза</span></div>
+        <div class="roadmap-item glass reveal done"><span class="dot"></span><span data-i18n="changelog.r6">Виртуализация ленты для папок 10k+ файлов</span></div>
+        <div class="roadmap-item glass reveal"><span class="dot"></span><span data-i18n="changelog.r7">ARM64, Linux и macOS</span></div>
       </div>
     </section>
   </main>

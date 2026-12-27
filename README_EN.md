@@ -6,10 +6,15 @@
 [![Release](https://img.shields.io/github/v/release/asmadeusx/HEICLens)](https://github.com/asmadeusx/HEICLens/releases/latest)
 [![License](https://img.shields.io/github/license/asmadeusx/HEICLens)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows-blue)
+![Go](https://img.shields.io/github/go-mod/go-version/asmadeusx/HEICLens)
+![E2E](https://img.shields.io/badge/E2E-Playwright-45ba4b)
+![SBOM](https://img.shields.io/badge/SBOM-SPDX-6f42c1)
 
 Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no pain.
 
-![HEICLens](docs/assets/img/screenshot.png)
+| Viewer | EXIF | Context menu |
+|---|---|---|
+| ![HEICLens](docs/assets/img/screenshot.png) | ![EXIF](docs/assets/img/screenshot-exif.png) | ![Menu](docs/assets/img/screenshot-context.png) |
 
 ## Features
 
@@ -70,10 +75,26 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 - Optional error log (off by default) is written to `.cache/heiclens.log` and rotated at >512 KB.
 - No telemetry. The only network request is the GitHub update check.
 
+## Known limitations
+
+- **Windows x64** only (10 1809+ / 11); ARM64, Linux and macOS are not supported.
+- Requires **WebView2 Evergreen Runtime** (usually already present).
+- Unless signing secrets are configured, builds are not Authenticode-signed: SmartScreen may warn; verify integrity with `SHA256SUMS.txt`, the built-in **build provenance attestation** and **SPDX SBOM**. Optional signing is enabled via repository secrets `WIN_CERT_PFX_BASE64`/`WIN_CERT_PASSWORD`.
+- The portable engine is trimmed to `magick.exe` + configs: only HEIC/HEIF/AVIF/WEBP are opened; other formats (PNG/TIFF/RAW etc.) are intentionally unsupported.
+- Single-instance app; folders are listed flat, without recursion.
+- Rotation, saving and deletion apply to the selected frame; Live Photo video opens in the system player.
+
 ## Requirements
 
 - Windows 10 1809+ / Windows 11, x64.
 - WebView2 Evergreen Runtime (present on Windows 11 and updated Windows 10; otherwise install Evergreen from Microsoft).
+
+## Release verification
+
+- `SHA256SUMS.txt` in a release covers the archive and the SBOM (`HEICLens-v<version>-win-x64.spdx.json`).
+- Build provenance: `gh attestation verify HEICLens-v<version>-win-x64.zip -R asmadeusx/HEICLens`.
+- SPDX JSON SBOM (Syft) is attached to every release.
+- Optional Authenticode signing: when repository secrets `WIN_CERT_PFX_BASE64`/`WIN_CERT_PASSWORD` are set, Release signs `HEICLens.exe` and `magick.exe` via `signtool`; otherwise binaries are unsigned.
 
 ## Quick start
 
