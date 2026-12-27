@@ -30,6 +30,8 @@ const exifPanel = $('exifPanel');
 const exifList = $('exifList');
 const stripModeBtn = $('stripModeBtn');
 const slideshowBtn = $('slideshowBtn');
+const frameNav = $('frameNav');
+const frameCounter = $('frameCounter');
 
 // --- состояние навигации ---
 let items: string[] = [];
@@ -40,6 +42,10 @@ let fillGen = 0;
 let pos = -1;
 let currentPath: string | null = null;
 let openSeq = 0;
+let currentFrame = 0;
+let frameCount = 1;
+let framesPath = '';
+let frameLoadSeq = 0;
 // slideshow: объявлено ДО syncA11y, иначе TDZ при старте модуля
 let slideTimer: number | undefined;
 let slideOn = false;
@@ -138,6 +144,10 @@ function syncA11y() {
   filmstrip.setAttribute('aria-label', t('filmstrip.label'));
   $('exifBtn').title = t('exif.btn');
   $('exifClose').setAttribute('aria-label', t('exif.close'));
+  $('prevFrameBtn').title = t('frame.prev');
+  $('nextFrameBtn').title = t('frame.next');
+  $('prevFrameBtn').setAttribute('aria-label', t('frame.prev'));
+  $('nextFrameBtn').setAttribute('aria-label', t('frame.next'));
 
   const STRIP_MODE_TITLES: Record<StripMode, string> = {
   strip: t('filmstrip.mode.strip'),
@@ -203,8 +213,8 @@ const imgCache = new Map<string, string>();
 const imgPending = new Map<string, Promise<string>>();
 let imgEpoch = 0;
 
-function cacheKey(path: string, stamp: string): string {
-  return `${path}|${stamp}`;
+function cacheKey(path: string, stamp: string, frame: number): string {
+  return `${path}|${stamp}|f${frame}`;
 }
 
 function invalidateImageCache(): void {
@@ -213,18 +223,18 @@ function invalidateImageCache(): void {
   imgPending.clear();
 }
 
-function getImage(path: string, stamp: string, background = false): Promise<string> {
-  const key = cacheKey(path, stamp);
+function getImage(path: string, stamp: string, background = false, frame = 0): Promise<string> {
+  const key = cacheKey(path, stamp, frame);
   const hit = imgCache.get(key);
   if (hit) return Promise.resolve(hit);
   const pending = imgPending.get(key);
   if (pending) {
     if (background) return pending;
     // Фоновый prefetch мог быть отменён/пропущен — повторяем как foreground.
-    return pending.catch(() => getImage(path, stamp, false));
+    return pending.catch(() => getImage(path, stamp, false, frame));
   }
   const epoch = imgEpoch;
-  const req = background ? GetImagePrefetch(path) : GetImage(path);
+  const req = background ? GetImagePrefetch(path) : GetImage(path, frame);
   let p: Promise<string>;
   p = req
     .then(url => {
@@ -246,7 +256,7 @@ function getImage(path: string, stamp: string, background = false): Promise<stri
 function warm(path: string | undefined) {
   if (!path) return;
   void GetFileStamp(path)
-    .then(stamp => getImage(path, stamp, true))
+    .then(stamp => getImage(path, stamp, true, 0))
     .catch(() => {});
 }
 
@@ -263,9 +273,26 @@ function scheduleMeta(path: string) {
 ['dragleave', 'drop'].forEach(ev =>
   dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('hover'); }));
 
+const SUPPORTED_DROP = /\.(heic|heif|avif|webp)$/i;
+
+async function openDropped(paths: string[]) {
+  let fallback = '';
+  for (const p of paths) {
+    if (!p) continue;
+    if (!fallback) fallback = p;
+    try {
+      if (SUPPORTED_DROP.test(p) || await IsDir(p)) {
+        await open(p);
+        return;
+      }
+    } catch { /* пробуем следующий путь */ }
+  }
+  if (fallback) await open(fallback);
+}
+
 function registerRuntimeHooks() {
   OnFileDrop((_x, _y, paths) => {
-    if (paths && paths.length > 0) void open(paths[0]);
+    if (paths && paths.length > 0) void openDropped(paths);
   }, false);
   EventsOn('open-path', () => { void drainOpenPaths(); });
   void drainOpenPaths();
@@ -286,7 +313,7 @@ $('openBtn').addEventListener('click', async () => {
 $('saveBtn').addEventListener('click', async () => {
   if (!currentPath) return;
   try {
-    const dest = await SaveJPG(currentPath);
+    const dest = await SaveJPG(currentPath, currentFrame);
     if (dest) showToast(t('save.done') + dest, 'ok');
   } catch (e) {
     showError(localizeError(e));
@@ -327,9 +354,42 @@ function updateCounter() {
   $('counter').textContent = `${pos + 1} / ${items.length} · ${baseOf(items[pos])}`;
 }
 
-function applyNow(path: string, url: string) {
+function syncFrameNav() {
+  const show = frameCount > 1 && currentPath !== null;
+  frameNav.classList.toggle('hidden', !show);
+  if (show) frameCounter.textContent = `${currentFrame + 1} / ${frameCount}`;
+}
+
+async function loadFrameCount(path: string) {
+  const seq = ++frameLoadSeq;
+  try {
+    const n = await GetFrameCount(path);
+    if (seq !== frameLoadSeq || path !== currentPath) return;
+    frameCount = Math.max(1, n | 0);
+    if (currentFrame >= frameCount) currentFrame = 0;
+    syncFrameNav();
+  } catch { /* для большинства форматов 1 кадр */ }
+}
+
+function stepFrame(delta: number) {
+  if (!currentPath || frameCount <= 1) return;
+  stopSlideshow();
+  const next = (((currentFrame + delta) % frameCount) + frameCount) % frameCount;
+  show(currentPath, next);
+}
+
+function applyNow(path: string, url: string, frame = 0) {
+  const pathChanged = path !== framesPath;
   currentPath = path;
+  currentFrame = frame;
+  if (pathChanged) {
+    framesPath = path;
+    frameCount = 1;
+    frameLoadSeq++;
+  }
   viewer.src = url;
+  syncFrameNav();
+  if (pathChanged) void loadFrameCount(path);
   stage.classList.remove('hidden');
   nav.classList.remove('hidden');
   dropzone.querySelector('.hint')?.classList.add('hidden');
@@ -369,6 +429,11 @@ function resetViewerState() {
   currentPath = null;
   liveVideoPath = null;
   $('liveBadge').classList.add('hidden');
+  framesPath = '';
+  frameCount = 1;
+  currentFrame = 0;
+  frameLoadSeq++;
+  syncFrameNav();
   viewer.removeAttribute('src');
   stage.classList.add('hidden');
   nav.classList.add('hidden');
@@ -397,7 +462,7 @@ function restoreAfterShowError() {
   syncFilmstripActive();
 }
 
-function show(path: string) {
+function show(path: string, frame = 0) {
   if (!path) return;
   const seq = ++openSeq;
   showSpinnerDelayed();
@@ -411,10 +476,10 @@ function show(path: string) {
     showError(t('error.openTimeout'));
   }, OPEN_TIMEOUT_MS);
   GetFileStamp(path)
-    .then(stamp => getImage(path, stamp, false))
+    .then(stamp => getImage(path, stamp, false, frame))
     .then(url => {
       if (seq !== openSeq) return;
-      applyNow(path, url);
+      applyNow(path, url, frame);
       scheduleMeta(path);
     })
     .catch(e => {
@@ -793,6 +858,9 @@ $('liveBadge').addEventListener('click', async () => {
   }
 });
 
+$('prevFrameBtn').addEventListener('click', () => stepFrame(-1));
+$('nextFrameBtn').addEventListener('click', () => stepFrame(1));
+
 // --- удержание стрелок ---
 const STEP_MIN_MS = 90;
 let lastStepAt = 0;
@@ -872,6 +940,16 @@ document.addEventListener('keydown', e => {
     case '0':
       e.preventDefault();
       resetFit();
+      break;
+    case 'PageDown':
+    case ']':
+      e.preventDefault();
+      stepFrame(1);
+      break;
+    case 'PageUp':
+    case '[':
+      e.preventDefault();
+      stepFrame(-1);
       break;
     case 'Escape':
       hideToast();

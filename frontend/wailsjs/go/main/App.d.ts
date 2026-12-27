@@ -12,7 +12,7 @@ export function GetFileStamp(arg1:string):Promise<string>;
 
 export function GetFrameCount(arg1:string):Promise<number>;
 
-export function GetImage(arg1:string):Promise<string>;
+export function GetImage(arg1:string, arg2:number):Promise<string>;
 
 export function GetImagePrefetch(arg1:string):Promise<string>;
 
@@ -32,7 +32,7 @@ export function OpenHEIC(arg1:string):Promise<main.OpenResult>;
 
 export function OpenWithSystem(arg1:string):Promise<void>;
 
-export function SaveJPG(arg1:string):Promise<string>;
+export function SaveJPG(arg1:string, arg2:number):Promise<string>;
 
 export function SetSettingValue(arg1:string,arg2:string):Promise<void>;
 

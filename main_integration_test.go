@@ -32,7 +32,7 @@ func TestOpenHEICEndToEnd(t *testing.T) {
 		t.Fatalf("bad result: %+v", res)
 	}
 
-	url, err := app.GetImage(src)
+	url, err := app.GetImage(src, 0)
 	if err != nil || url == "" {
 		t.Fatalf("GetImage: %v", err)
 	}

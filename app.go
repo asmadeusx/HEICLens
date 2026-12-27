@@ -343,9 +343,9 @@ func (a *App) OpenFileDialog() (string, error) {
 	return res, err
 }
 
-// SaveJPG сохраняет сконвертированное изображение через системный диалог.
+// SaveJPG сохраняет сконвертированный кадр через системный диалог.
 // Возвращает путь сохранения; пустая строка = пользователь отменил диалог.
-func (a *App) SaveJPG(path string) (string, error) {
+func (a *App) SaveJPG(path string, frame int) (string, error) {
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
@@ -354,7 +354,7 @@ func (a *App) SaveJPG(path string) (string, error) {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
 
-	out, err := a.ensureConverted(path, fi, false)
+	out, err := a.ensureConverted(path, fi, false, frame)
 	if err != nil {
 		return "", err
 	}
@@ -363,10 +363,14 @@ func (a *App) SaveJPG(path string) (string, error) {
 	if last, ok, _ := a.store.GetSetting("last.path"); ok {
 		defDir = filepath.Dir(last)
 	}
+	base := strings.TrimSuffix(fi.Name(), filepath.Ext(fi.Name()))
+	if frame > 0 {
+		base = fmt.Sprintf("%s_frame%d", base, frame+1)
+	}
 	dest, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:            "Save as JPG",
 		DefaultDirectory: defDir,
-		DefaultFilename:  strings.TrimSuffix(fi.Name(), filepath.Ext(fi.Name())) + ".jpg",
+		DefaultFilename:  base + ".jpg",
 		Filters:          []runtime.FileFilter{{DisplayName: "JPEG", Pattern: "*.jpg"}},
 	})
 	if err != nil {
@@ -491,17 +495,17 @@ func (a *App) OpenHEIC(path string) (*OpenResult, error) {
 	return res, nil
 }
 
-// GetImage возвращает URL сконвертированного файла (foreground-приоритет).
-func (a *App) GetImage(path string) (string, error) {
-	return a.imageURL(path, false)
+// GetImage возвращает URL сконвертированного кадра (foreground-приоритет).
+func (a *App) GetImage(path string, frame int) (string, error) {
+	return a.imageURL(path, false, frame)
 }
 
-// GetImagePrefetch — фоновый prefetch для соседей: не конкурирует с текущим кадром.
+// GetImagePrefetch — фоновый prefetch первого кадра соседей: не конкурирует с текущим.
 func (a *App) GetImagePrefetch(path string) (string, error) {
-	return a.imageURL(path, true)
+	return a.imageURL(path, true, 0)
 }
 
-func (a *App) imageURL(path string, background bool) (string, error) {
+func (a *App) imageURL(path string, background bool, frame int) (string, error) {
 	if a.startErr != nil {
 		return "", &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
@@ -509,7 +513,7 @@ func (a *App) imageURL(path string, background bool) (string, error) {
 	if err != nil || fi.IsDir() {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
-	out, err := a.ensureConverted(path, fi, background)
+	out, err := a.ensureConverted(path, fi, background, frame)
 	if err != nil {
 		return "", err
 	}
@@ -724,13 +728,20 @@ func (a *App) GetFileStamp(path string) (string, error) {
 // ensureConverted — single-flight конвертация с ограниченным параллелизмом:
 // параллельные запросы одного файла ждут одну конвертацию, foreground-приоритет
 // и фоновая запись через временный файл (temp → rename).
-func (a *App) ensureConverted(path string, fi os.FileInfo, background bool) (string, error) {
+func (a *App) ensureConverted(path string, fi os.FileInfo, background bool, frame int) (string, error) {
+	if frame < 0 {
+		frame = 0
+	}
+	storeKey := path
+	if frame > 0 {
+		storeKey = fmt.Sprintf("%s#frame=%d", path, frame)
+	}
 	for {
-		if out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size()); err == nil && hit {
+		if out, hit, err := a.store.Get(storeKey, fi.ModTime(), fi.Size()); err == nil && hit {
 			return out, nil
 		}
 		a.mu.Lock()
-		if call, busy := a.inflight[path]; busy {
+		if call, busy := a.inflight[storeKey]; busy {
 			a.mu.Unlock()
 			<-call.done
 			if call.err == nil {
@@ -745,20 +756,20 @@ func (a *App) ensureConverted(path string, fi os.FileInfo, background bool) (str
 			return "", call.err
 		}
 		call := &convertCall{done: make(chan struct{})}
-		a.inflight[path] = call
+		a.inflight[storeKey] = call
 		a.mu.Unlock()
 
-		out, err := a.runConversion(path, fi, background)
+		out, err := a.runConversion(path, storeKey, fi, background, frame)
 		a.mu.Lock()
 		call.out, call.err = out, err
-		delete(a.inflight, path)
+		delete(a.inflight, storeKey)
 		a.mu.Unlock()
 		close(call.done)
 		return out, err
 	}
 }
 
-func (a *App) runConversion(path string, fi os.FileInfo, background bool) (string, error) {
+func (a *App) runConversion(path, storeKey string, fi os.FileInfo, background bool, frame int) (string, error) {
 	if background {
 		if !a.gate.acquireBG() {
 			return "", errPrefetchCanceled
@@ -769,7 +780,7 @@ func (a *App) runConversion(path string, fi os.FileInfo, background bool) (strin
 		defer a.gate.releaseFG()
 	}
 	// Пока ждали слот, файл мог сконвертировать другой запрос/экземпляр.
-	if out, hit, err := a.store.Get(path, fi.ModTime(), fi.Size()); err == nil && hit {
+	if out, hit, err := a.store.Get(storeKey, fi.ModTime(), fi.Size()); err == nil && hit {
 		return out, nil
 	}
 
@@ -777,14 +788,14 @@ func (a *App) runConversion(path string, fi os.FileInfo, background bool) (strin
 	if err != nil {
 		return "", err
 	}
-	out := filepath.Join(a.store.Dir(), cacheName(path, fi)+".jpg")
+	out := filepath.Join(a.store.Dir(), cacheNameKey(storeKey, fi)+".jpg")
 	f, err := os.CreateTemp(a.store.Dir(), "conv-*.jpg")
 	if err != nil {
 		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
 	}
 	tmp := f.Name()
 	_ = f.Close()
-	if err := magick.Convert(mp, path, tmp, a.jpegQuality()); err != nil {
+	if err := magick.ConvertFrame(mp, path, tmp, a.jpegQuality(), frame); err != nil {
 		_ = os.Remove(tmp)
 		return "", err
 	}
@@ -792,7 +803,7 @@ func (a *App) runConversion(path string, fi os.FileInfo, background bool) (strin
 		_ = os.Remove(tmp)
 		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
 	}
-	if err := a.store.Put(path, out, fi.ModTime(), fi.Size()); err != nil {
+	if err := a.store.Put(storeKey, out, fi.ModTime(), fi.Size()); err != nil {
 		_ = os.Remove(out)
 		return "", &appError{Code: "cacheFailed", Detail: err.Error()}
 	}
@@ -819,7 +830,11 @@ func (a *App) trimCache() {
 }
 
 func cacheName(path string, fi os.FileInfo) string {
-	h := sha256.Sum256(fmt.Appendf(nil, "%s|%d|%d", path, fi.ModTime().UnixNano(), fi.Size()))
+	return cacheNameKey(path, fi)
+}
+
+func cacheNameKey(key string, fi os.FileInfo) string {
+	h := sha256.Sum256(fmt.Appendf(nil, "%s|%d|%d", key, fi.ModTime().UnixNano(), fi.Size()))
 	return hex.EncodeToString(h[:16])
 }
 

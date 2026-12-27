@@ -22,8 +22,8 @@ export function GetFrameCount(arg1) {
   return window['go']['main']['App']['GetFrameCount'](arg1);
 }
 
-export function GetImage(arg1) {
-  return window['go']['main']['App']['GetImage'](arg1);
+export function GetImage(arg1, arg2) {
+  return window['go']['main']['App']['GetImage'](arg1, arg2);
 }
 
 export function GetImagePrefetch(arg1) {
@@ -62,8 +62,8 @@ export function OpenWithSystem(arg1) {
   return window['go']['main']['App']['OpenWithSystem'](arg1);
 }
 
-export function SaveJPG(arg1) {
-  return window['go']['main']['App']['SaveJPG'](arg1);
+export function SaveJPG(arg1, arg2) {
+  return window['go']['main']['App']['SaveJPG'](arg1, arg2);
 }
 
 export function SetSettingValue(arg1, arg2) {
