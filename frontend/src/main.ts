@@ -1,4 +1,5 @@
 import { applyI18n, t, setLang, getLang } from './i18n';
+import type { Key } from './i18n';
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
@@ -337,7 +338,7 @@ function applyNow(path: string, url: string) {
     warm(items[(pos - 1 + n) % n]);
     warm(items[(pos + 2) % n]);
   }
-  if (exifPanel.classList.contains('open')) void refreshExif().catch(() => {});
+  if (exifPanel.classList.contains('open')) scheduleExifRefresh();
   void checkLivePhoto(path);
 }
 
@@ -364,7 +365,7 @@ function resetViewerState() {
   stage.classList.add('hidden');
   nav.classList.add('hidden');
   dropzone.querySelector('.hint')?.classList.remove('hidden');
-  exifPanel.classList.remove('open');
+  closeExifPanel();
   exifList.innerHTML = '';
   $('counter').textContent = '';
 }
@@ -570,29 +571,146 @@ function syncFilmstripActive() {
 
 // --- панель EXIF ---
 let exifSeq = 0;
+let exifTimer: number | undefined;
+
+const EXIF_LABELS: Record<string, Key> = {
+  Geometry: 'exif.Geometry',
+  Frames: 'exif.frames',
+  Make: 'exif.Make',
+  Model: 'exif.Model',
+  Software: 'exif.Software',
+  DateTimeOriginal: 'exif.DateTimeOriginal',
+  OffsetTimeOriginal: 'exif.OffsetTimeOriginal',
+  Orientation: 'exif.Orientation',
+  XResolution: 'exif.XResolution',
+  YResolution: 'exif.YResolution',
+  LensModel: 'exif.LensModel',
+  LensMake: 'exif.LensMake',
+  FNumber: 'exif.FNumber',
+  ExposureTime: 'exif.ExposureTime',
+  ISO: 'exif.ISO',
+  ISOSpeedRatings: 'exif.ISOSpeedRatings',
+  Flash: 'exif.Flash',
+  ColorSpace: 'exif.ColorSpace',
+  BitsPerSample: 'exif.BitsPerSample',
+  FocalLength: 'exif.FocalLength',
+  FocalLengthIn35mmFilm: 'exif.FocalLengthIn35mmFilm',
+  ExposureProgram: 'exif.ExposureProgram',
+  MeteringMode: 'exif.MeteringMode',
+  WhiteBalance: 'exif.WhiteBalance',
+  Artist: 'exif.Artist',
+  Copyright: 'exif.Copyright',
+  LivePhoto: 'exif.LivePhoto',
+};
+
+const EXIF_ORIENTATION: Record<string, Key> = {
+  '1': 'exif.orientation.1',
+  '2': 'exif.orientation.2',
+  '3': 'exif.orientation.3',
+  '4': 'exif.orientation.4',
+  '5': 'exif.orientation.5',
+  '6': 'exif.orientation.6',
+  '7': 'exif.orientation.7',
+  '8': 'exif.orientation.8',
+};
+
+function fractionToNumber(v: string): number | null {
+  const m = /^(\d+)(?:\/(\d+))?$/.exec(v.trim());
+  if (!m) return null;
+  const a = Number(m[1]);
+  const b = m[2] ? Number(m[2]) : 1;
+  if (!b) return null;
+  return a / b;
+}
+
+function trimNum(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '');
+}
+
+function formatExifValue(k: string, v: string): string {
+  switch (k) {
+    case 'DateTimeOriginal':
+      return v.replace(/^(\d{4}):(\d{2}):(\d{2})/, '$1-$2-$3');
+    case 'Orientation': {
+      const key = EXIF_ORIENTATION[v];
+      return key ? t(key) : v;
+    }
+    case 'ColorSpace':
+      if (v === '1') return 'sRGB';
+      if (v === '65535') return t('exif.colorSpace.uncalibrated');
+      return v;
+    case 'FNumber': {
+      const n = fractionToNumber(v);
+      return n !== null ? `f/${trimNum(n)}` : v;
+    }
+    case 'FocalLength': {
+      const n = fractionToNumber(v);
+      return n !== null ? `${trimNum(n)} mm` : v;
+    }
+    case 'XResolution':
+    case 'YResolution': {
+      const n = fractionToNumber(v);
+      return n !== null ? `${trimNum(n)} dpi` : v;
+    }
+    case 'ExposureTime': {
+      const n = fractionToNumber(v);
+      if (n !== null && n > 0 && n < 1) {
+        const den = Math.round(1 / n);
+        if (Math.abs(1 / den - n) < 0.001) return `1/${den} s`;
+      }
+      return /^[\d.,]+$/.test(v) ? `${v} s` : v;
+    }
+    default:
+      return v;
+  }
+}
+
+function scheduleExifRefresh() {
+  if (exifTimer) clearTimeout(exifTimer);
+  exifTimer = window.setTimeout(() => {
+    exifTimer = undefined;
+    void refreshExif().catch(() => {});
+  }, 120);
+}
+
+function closeExifPanel() {
+  exifPanel.classList.remove('open');
+  if (exifTimer) { clearTimeout(exifTimer); exifTimer = undefined; }
+  exifSeq++;
+}
+
 async function refreshExif() {
   if (!exifPanel.classList.contains('open')) return;
   const seq = ++exifSeq;
   exifList.innerHTML = '';
   const empty = $('exifEmpty');
   empty.classList.add('hidden');
-  if (!currentPath) {
+  const path = currentPath;
+  if (!path) {
     empty.classList.remove('hidden');
     return;
   }
-  const m = await GetExif(currentPath);
-  if (seq !== exifSeq) return;
-  // Добавляем количество кадров если > 1 (burst/Live Photo)
+  let m: Record<string, string>;
+  let frames = 0;
+  let video = '';
   try {
-    const frames = await GetFrameCount(currentPath);
-    if (frames > 1) m['Frames'] = String(frames);
-  } catch { /* не критично */ }
-  // Live Photo бейдж
-  if (liveVideoPath) m['LivePhoto'] = baseOf(liveVideoPath);
+    [m, frames, video] = await Promise.all([
+      GetExif(path),
+      GetFrameCount(path).catch(() => 0),
+      FindLiveVideo(path).catch(() => ''),
+    ]);
+  } catch (e) {
+    if (seq === exifSeq && path === currentPath) throw e;
+    return;
+  }
+  if (seq !== exifSeq || path !== currentPath) return;
+  if (frames > 1) m['Frames'] = String(frames);
+  if (video) m['LivePhoto'] = baseOf(video);
   const order = [
     'Geometry', 'Frames', 'Make', 'Model', 'Software', 'DateTimeOriginal', 'OffsetTimeOriginal',
-    'Orientation', 'XResolution', 'LensModel', 'FNumber', 'ExposureTime',
-    'ISO', 'ISOSpeedRatings', 'Flash', 'ColorSpace', 'BitsPerSample',
+    'Orientation', 'XResolution', 'YResolution', 'LensMake', 'LensModel', 'FNumber', 'ExposureTime',
+    'ISO', 'ISOSpeedRatings', 'ExposureProgram', 'MeteringMode', 'WhiteBalance', 'Flash',
+    'FocalLength', 'FocalLengthIn35mmFilm', 'ColorSpace', 'BitsPerSample', 'LivePhoto',
   ];
   const keys = [...new Set([...order.filter(k => m[k]), ...Object.keys(m)])];
   if (!keys.length) {
@@ -602,9 +720,10 @@ async function refreshExif() {
   for (const k of keys) {
     const row = document.createElement('div');
     const dt = document.createElement('dt');
-    dt.textContent = k;
+    const label = EXIF_LABELS[k];
+    dt.textContent = label ? t(label) : k;
     const dd = document.createElement('dd');
-    dd.textContent = m[k];
+    dd.textContent = formatExifValue(k, m[k]);
     row.append(dt, dd);
     exifList.appendChild(row);
   }
@@ -613,9 +732,11 @@ $('exifBtn').addEventListener('click', () => {
   exifPanel.classList.toggle('open');
   if (exifPanel.classList.contains('open')) {
     void refreshExif().catch(e => showError(localizeError(e)));
+  } else {
+    closeExifPanel();
   }
 });
-$('exifClose').addEventListener('click', () => exifPanel.classList.remove('open'));
+$('exifClose').addEventListener('click', closeExifPanel);
 
 $('liveBadge').addEventListener('click', async () => {
   if (!liveVideoPath) return;
@@ -709,7 +830,7 @@ document.addEventListener('keydown', e => {
       break;
     case 'Escape':
       hideToast();
-      exifPanel.classList.remove('open');
+      closeExifPanel();
       break;
   }
 });

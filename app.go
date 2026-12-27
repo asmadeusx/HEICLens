@@ -51,6 +51,7 @@ type App struct {
 	thumbMu                    sync.Mutex
 	thumbInflight              map[string]*thumbCall
 	gate                       *conversionGate
+	meta                       *metaCache
 	trimMu                     sync.Mutex
 	openMu                     sync.Mutex
 	pendingOpen                []string
@@ -65,6 +66,7 @@ func NewApp(baseDir string) *App {
 		inflight:      make(map[string]*convertCall),
 		thumbInflight: make(map[string]*thumbCall),
 		gate:          newConversionGate(),
+		meta:          newMetaCache(),
 	}
 	s, err := cache.Open(baseDir)
 	if err != nil {
@@ -607,19 +609,29 @@ func (a *App) generateThumb(src, dst string) error {
 	return nil
 }
 
-// GetExif возвращает EXIF-свойства файла для панели сведений.
+// GetExif возвращает EXIF-свойства файла для панели сведений (LRU-кэш по mtime+size).
 func (a *App) GetExif(path string) (map[string]string, error) {
 	if a.startErr != nil {
 		return nil, &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
-	if _, err := os.Stat(path); err != nil {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
 		return nil, &appError{Code: "fileNotFound", Detail: path}
+	}
+	stamp := fileStamp(fi)
+	if m, ok := a.meta.getExif(path, stamp); ok {
+		return m, nil
 	}
 	mp, err := magick.Find()
 	if err != nil {
 		return nil, err
 	}
-	return magick.Exif(mp, path)
+	data, err := magick.Exif(mp, path)
+	if err != nil {
+		return nil, err
+	}
+	a.meta.setExif(path, stamp, data)
+	return data, nil
 }
 
 // GetFrameCount возвращает количество кадров в контейнере (для burst/Live Photo).
@@ -627,14 +639,24 @@ func (a *App) GetFrameCount(path string) (int, error) {
 	if a.startErr != nil {
 		return 0, &appError{Code: "cacheFailed", Detail: a.startErr.Error()}
 	}
-	if _, err := os.Stat(path); err != nil {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
 		return 0, &appError{Code: "fileNotFound", Detail: path}
+	}
+	stamp := fileStamp(fi)
+	if n, ok := a.meta.getFrames(path, stamp); ok {
+		return n, nil
 	}
 	mp, err := magick.Find()
 	if err != nil {
 		return 0, err
 	}
-	return magick.FrameCount(mp, path)
+	n, err := magick.FrameCount(mp, path)
+	if err != nil {
+		return 0, err
+	}
+	a.meta.setFrames(path, stamp, n)
+	return n, nil
 }
 
 // FindLiveVideo возвращает путь соседнего MOV/MP4 для Live Photo; "" = не найдено.
@@ -705,7 +727,7 @@ func (a *App) GetFileStamp(path string) (string, error) {
 	if err != nil || fi.IsDir() {
 		return "", &appError{Code: "fileNotFound", Detail: path}
 	}
-	return strconv.FormatInt(fi.ModTime().UnixNano(), 10) + "|" + strconv.FormatInt(fi.Size(), 10), nil
+	return fileStamp(fi), nil
 }
 
 // ensureConverted — single-flight конвертация с ограниченным параллелизмом:

@@ -121,6 +121,23 @@ func TestOpenWithSystemValidation(t *testing.T) {
 	}
 }
 
+func TestMetaCacheStampAndEviction(t *testing.T) {
+	c := newMetaCache()
+	c.setExif("a", "s1", map[string]string{"Make": "X"})
+	if m, ok := c.getExif("a", "s1"); !ok || m["Make"] != "X" {
+		t.Fatalf("cache miss: %v %v", m, ok)
+	}
+	if _, ok := c.getExif("a", "s2"); ok {
+		t.Fatal("stamp change must invalidate cache")
+	}
+	for i := 0; i < maxMetaCache+2; i++ {
+		c.setFrames(string(rune('A'+i)), "s", i)
+	}
+	if _, ok := c.getFrames("a", "s1"); ok {
+		t.Fatal("old entries must be evicted")
+	}
+}
+
 func TestConversionGateForegroundBeatsBackground(t *testing.T) {
 	g := newConversionGate()
 	if !g.acquireBG() {
