@@ -8,10 +8,10 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: true }
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
 
       - name: Tag must match VERSION
@@ -29,7 +29,7 @@ jobs:
           npm run build
 
       - run: go test ./...
-      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
 
       - name: Build
         shell: pwsh
@@ -84,7 +84,7 @@ jobs:
           if (-not $m.Success) { throw "No CHANGELOG section for $v" }
           $m.Groups[1].Value.Trim() | Set-Content dist/notes.md
 
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           body_path: dist/notes.md
           prerelease: ${{ contains(github.ref_name, '-') || startsWith(github.ref_name, 'v0.') }}
