@@ -16,6 +16,7 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 - **Portable** — one folder, no install, no registry: unzip and run `HEICLens.exe`.
 - **No Store codecs** — HEIC/HEIF/AVIF/WEBP decoder bundled (portable ImageMagick with libheif).
 - **Fully local** — photos never leave your machine; network is used only for the update check.
+- **Open from outside** — pass a path as an argument (`HEICLens.exe photo.heic`), a folder, or use "Open with"; a second instance hands the file to the already running window.
 - **Navigation** — drag & drop a file or a folder, open dialog, ← → wrap-around, hold to auto-advance.
 - **Thumbnail strip** — three modes: strip / grid / carousel (`V`), click to open, auto-scroll to current.
 - **Zoom / Pan / Fit** — wheel zoom at cursor, drag to pan, double-click 1:1 ↔ fit, `1` / `0`, fullscreen `F`.
@@ -56,8 +57,9 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 ## Cache & privacy
 
 - Cache lives in `.cache` next to `HEICLens.exe`: `heiclens.db` (SQLite) + converted JPGs + `*_thumb.jpg` thumbnails.
+- The WebView2 profile (theme, language, strip mode) lives in `.cache\webview` — fully portable, no traces in `%APPDATA%`.
 - With purge-on-exit enabled, JPGs are removed on close; thumbnails survive (names embed mtime, so they can't go stale) — the strip is instant from the second session.
-- Entries older than 7 days and over-limit entries are trimmed automatically.
+- Thumbnails count toward the cache limit and are evicted by TTL (7 days) / LRU; the limit is enforced right after conversion. Entries older than 7 days and over-limit entries are trimmed automatically.
 - No telemetry. The only network request is the GitHub update check.
 
 ## Requirements
