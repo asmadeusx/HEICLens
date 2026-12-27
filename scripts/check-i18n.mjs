@@ -82,7 +82,12 @@ const appUsed = new Set([
 failed += check('app', app.ru, app.en, appUsed);
 
 const docs = parseDict(path.join(root, 'docs/assets/js/i18n.js'), ['ru', 'en']);
-const docsUsed = usedKeysFromHtml(path.join(root, 'docs/index.html'));
+const docsUsed = new Set();
+for (const name of fs.readdirSync(path.join(root, 'docs'))) {
+  if (name.endsWith('.html')) {
+    for (const k of usedKeysFromHtml(path.join(root, 'docs', name))) docsUsed.add(k);
+  }
+}
 failed += check('landing', docs.ru, docs.en, docsUsed);
 
 if (failed) process.exit(1);

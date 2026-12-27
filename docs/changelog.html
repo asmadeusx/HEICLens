@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'" />
+  <title>HEICLens — история изменений и планы</title>
+  <meta name="description" content="История версий HEICLens и планы развития: новые возможности, исправления и идеи." />
+  <meta name="theme-color" content="#070b18" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/heiclens_512px.svg" />
+  <link rel="apple-touch-icon" href="assets/icons/heiclens_512px.png" />
+  <link rel="manifest" href="site.webmanifest" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body data-title-key="changelog.pageTitle" data-desc-key="changelog.metaDescription">
+  <div class="bg" aria-hidden="true">
+    <span class="aurora a1"></span>
+    <span class="aurora a2"></span>
+    <span class="aurora a3"></span>
+    <span class="grid-glow"></span>
+  </div>
+
+  <header class="top">
+    <a class="brand" href="index.html" aria-label="HEICLens">
+      <img src="assets/icons/heiclens_512px.svg" alt="" width="32" height="32" />
+      <span>HEICLens</span>
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="index.html#features" data-i18n="nav.features">Возможности</a>
+      <a href="index.html#how" data-i18n="nav.how">Как это работает</a>
+      <a href="index.html#hotkeys" data-i18n="nav.hotkeys">Горячие клавиши</a>
+      <a href="index.html#faq" data-i18n="nav.faq">FAQ</a>
+      <a href="changelog.html" class="active" data-i18n="nav.changelog">История</a>
+      <a href="https://github.com/asmadeusx/HEICLens" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+    <div class="top-actions">
+      <button id="themeToggle" class="icon-btn" title="" aria-label="">☀</button>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button class="flag-btn" data-lang="ru" title="Русский" aria-label="Русский">
+          <svg viewBox="0 0 9 6" width="22" height="14" aria-hidden="true">
+            <rect width="9" height="2" fill="#fff"/><rect y="2" width="9" height="2" fill="#0039a6"/><rect y="4" width="9" height="2" fill="#d52b1e"/>
+          </svg>
+        </button>
+        <button class="flag-btn" data-lang="en" title="English" aria-label="English">
+          <svg viewBox="0 0 9 6" width="22" height="14" aria-hidden="true">
+            <rect width="9" height="6" fill="#012169"/>
+            <path d="M0,0 L9,6 M9,0 L0,6" stroke="#fff" stroke-width="1.2"/>
+            <path d="M0,0 L9,6 M9,0 L0,6" stroke="#c8102e" stroke-width="0.5"/>
+            <path d="M4.5,0 V6 M0,3 H9" stroke="#fff" stroke-width="1.6"/>
+            <path d="M4.5,0 V6 M0,3 H9" stroke="#c8102e" stroke-width="0.9"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="page-hero reveal">
+      <span class="kicker">HEICLens</span>
+      <h1 data-i18n="changelog.title">История изменений и планы</h1>
+      <p class="lede" data-i18n="changelog.subtitle">Что уже сделано и куда движемся дальше.</p>
+    </section>
+
+    <section class="section" style="padding-top: 26px;">
+      <div class="section-head reveal">
+        <span class="kicker" data-i18n="changelog.changelog">Changelog</span>
+      </div>
+      <div class="timeline">
+        <article class="release glass reveal">
+          <div class="release-head">
+            <span class="badge">v1.3.1</span>
+            <h3>Robustness & security</h3>
+            <span class="release-date">2026-12-27</span>
+          </div>
+          <ul>
+            <li data-i18n="changelog.c131_1">Fallback превью → полноразмер при ошибке изображения, CSP</li>
+            <li data-i18n="changelog.c131_2">Защита активных файлов от trim, очистка legacy-кэша</li>
+            <li data-i18n="changelog.c131_3">Wails 2.17.4, Vite 8.4.6, TypeScript 7.1.2, actions v7</li>
+          </ul>
+        </article>
+        <article class="release glass reveal">
+          <div class="release-head">
+            <span class="badge">v1.3.0</span>
+            <h3>Glass glow & landing</h3>
+            <span class="release-date">2026-12-27</span>
+          </div>
+          <ul>
+            <li data-i18n="changelog.c130_1">Новый лендинг и единая glass-glow палитра приложения</li>
+            <li data-i18n="changelog.c130_2">Плавные анимации, Vitest, i18n-проверка, AVIF/WEBP интеграция</li>
+            <li data-i18n="changelog.c130_3">Dependabot, шаблоны issue/PR, CONTRIBUTING и SECURITY</li>
+          </ul>
+        </article>
+        <article class="release glass reveal">
+          <div class="release-head">
+            <span class="badge">v1.2.0</span>
+            <h3>Preview, frames & transport</h3>
+            <span class="release-date">2026-12-27</span>
+          </div>
+          <ul>
+            <li data-i18n="changelog.c120_1">Превью до 2560px и полноразмер по зуму</li>
+            <li data-i18n="changelog.c120_2">Многокадровые контейнеры, контекстное меню, локализованный EXIF</li>
+            <li data-i18n="changelog.c120_3">Локальные URL вместо base64, ленивые миниатюры</li>
+          </ul>
+        </article>
+        <article class="release glass reveal">
+          <div class="release-head">
+            <span class="badge">v1.1.0</span>
+            <h3>Single instance & portable profile</h3>
+            <span class="release-date">2026-12-27</span>
+          </div>
+          <ul>
+            <li data-i18n="changelog.c110_1">Single instance, открытие из CLI, портативный профиль WebView2</li>
+            <li data-i18n="changelog.c110_2">Ограничение параллелизма ImageMagick, учёт миниатюр в кэше</li>
+          </ul>
+        </article>
+        <article class="release glass reveal">
+          <div class="release-head">
+            <span class="badge">v1.0.0</span>
+            <h3>First stable</h3>
+            <span class="release-date">2026-12-24</span>
+          </div>
+          <ul>
+            <li data-i18n="changelog.c100_1">Первый стабильный релиз: портативный просмотр HEIC/HEIF/AVIF/WEBP</li>
+            <li data-i18n="changelog.c100_2">SQLite-кэш, лента, EXIF, Live Photo, проверка обновлений</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="roadmap" class="section">
+      <div class="section-head reveal">
+        <span class="kicker" data-i18n="changelog.roadmap">Планы</span>
+      </div>
+      <div class="roadmap-list">
+        <div class="roadmap-item glass reveal done"><span class="dot"></span><span data-i18n="changelog.r1">Удаление в корзину, поворот, недавние/избранное, фильтр и сортировка</span></div>
+        <div class="roadmap-item glass reveal done"><span class="dot"></span><span data-i18n="changelog.r2">Автообновление папки через watcher, F5, улучшенная EXIF-панель</span></div>
+        <div class="roadmap-item glass reveal done"><span class="dot"></span><span data-i18n="changelog.r3">E2E-тесты UI (Playwright), тема лендинга и страница changelog</span></div>
+        <div class="roadmap-item glass reveal"><span class="dot"></span><span data-i18n="changelog.r4">Замена движка на heif-convert (~10 МБ) — исследование</span></div>
+        <div class="roadmap-item glass reveal"><span class="dot"></span><span data-i18n="changelog.r5">Подпись релиза, SBOM, ARM64</span></div>
+        <div class="roadmap-item glass reveal"><span class="dot"></span><span data-i18n="changelog.r6">Виртуализация ленты для папок 10k+ файлов</span></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>HEICLens · <span id="footVersion"></span></span>
+    <span data-i18n="footer.made">Go + Wails · ImageMagick + libheif</span>
+    <a href="index.html" data-i18n="nav.features">Возможности</a>
+    <a href="https://github.com/asmadeusx/HEICLens" rel="noopener" target="_blank" data-i18n="footer.license">MIT License</a>
+  </footer>
+
+  <script src="assets/js/i18n.js"></script>
+  <script src="assets/js/main.js"></script>
+</body>
+</html>

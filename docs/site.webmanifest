@@ -1,0 +1,22 @@
+{
+  "name": "HEICLens — portable HEIC / HEIF / AVIF / WEBP viewer for Windows",
+  "short_name": "HEICLens",
+  "description": "Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no telemetry.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#060914",
+  "theme_color": "#060914",
+  "icons": [
+    {
+      "src": "assets/icons/heiclens_512px.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icons/heiclens_512px.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

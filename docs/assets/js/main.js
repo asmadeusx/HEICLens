@@ -3,6 +3,27 @@
   const i18n = window.HEICLensI18n;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // Тема лендинга (тёмная по умолчанию, светло-тёмная сохраняется)
+  const THEME_KEY = 'heiclens.landingTheme';
+  let theme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+  function applyTheme() {
+    document.documentElement.dataset.theme = theme;
+    const btn = document.getElementById('themeToggle');
+    if (btn) {
+      btn.textContent = theme === 'dark' ? '☀' : '🌙';
+      btn.title = i18n.t(theme === 'dark' ? 'theme.toLight' : 'theme.toDark');
+      btn.setAttribute('aria-label', btn.title);
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = theme === 'dark' ? '#070b18' : '#f3f5ff';
+  }
+  applyTheme();
+  document.getElementById('themeToggle')?.addEventListener('click', () => {
+    theme = theme === 'dark' ? 'light' : 'dark';
+    localStorage.setItem(THEME_KEY, theme);
+    applyTheme();
+  });
+
   function syncFlags() {
     document.querySelectorAll('.flag-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.lang === i18n.lang);
@@ -11,6 +32,7 @@
   function sync() {
     i18n.apply();
     syncFlags();
+    applyTheme();
   }
   document.querySelectorAll('.flag-btn').forEach(b => {
     b.addEventListener('click', () => { i18n.setLang(b.dataset.lang); sync(); });
@@ -29,7 +51,8 @@
           tag = rel.tag_name || '';
           date = (rel.published_at || '').slice(0, 10);
           const asset = (rel.assets || []).find(a => /^HEICLens-v.*-win-x64\.zip$/.test(a.name));
-          if (asset) document.getElementById('downloadBtn').href = asset.browser_download_url;
+          const dl = document.getElementById('downloadBtn');
+          if (asset && dl) dl.href = asset.browser_download_url;
         }
       }
     } catch { /* offline / rate limit → fallback ниже */ }

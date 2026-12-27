@@ -12,7 +12,11 @@
   <meta property="og:description" content="Распакуй папку и открой HEIC. Без Microsoft Store, без кодеков, без телеметрии." />
   <meta property="og:image" content="assets/img/screenshot.png" />
   <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
   <link rel="icon" type="image/svg+xml" href="assets/icons/heiclens_512px.svg" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icons/heiclens_512px.png" />
+  <link rel="apple-touch-icon" href="assets/icons/heiclens_512px.png" />
+  <link rel="manifest" href="site.webmanifest" />
   <link rel="stylesheet" href="assets/css/style.css" />
 </head>
 <body>
@@ -33,8 +37,11 @@
       <a href="#how" data-i18n="nav.how">Как это работает</a>
       <a href="#hotkeys" data-i18n="nav.hotkeys">Горячие клавиши</a>
       <a href="#faq" data-i18n="nav.faq">FAQ</a>
+      <a href="changelog.html" data-i18n="nav.changelog">История</a>
       <a href="https://github.com/asmadeusx/HEICLens" target="_blank" rel="noopener">GitHub</a>
     </nav>
+    <div class="top-actions">
+    <button id="themeToggle" class="icon-btn" title="" aria-label="">☀</button>
     <div class="lang-switch" role="group" aria-label="Language">
       <button class="flag-btn" data-lang="ru" title="Русский" aria-label="Русский">
         <svg viewBox="0 0 9 6" width="22" height="14" aria-hidden="true">
@@ -50,6 +57,7 @@
           <path d="M4.5,0 V6 M0,3 H9" stroke="#c8102e" stroke-width="0.9"/>
         </svg>
       </button>
+    </div>
     </div>
   </header>
 
@@ -154,6 +162,41 @@
       </div>
     </section>
 
+    <section id="screenshots" class="section">
+      <div class="section-head reveal">
+        <span class="kicker" data-i18n="screenshots.kicker">Скриншоты</span>
+        <h2 data-i18n="screenshots.title">Взгляд на приложение</h2>
+        <p data-i18n="screenshots.subtitle">Просмотр с лентой, EXIF-панель и контекстное меню в единой палитре.</p>
+      </div>
+      <div class="shot-grid">
+        <figure class="shot glass reveal">
+          <img src="assets/img/screenshot.png" alt="HEICLens viewer" loading="lazy" />
+          <figcaption data-i18n="screenshots.main">Просмотр, лента и зум</figcaption>
+        </figure>
+        <figure class="shot glass reveal">
+          <img src="assets/img/screenshot-exif.png" alt="HEICLens EXIF panel" loading="lazy" />
+          <figcaption data-i18n="screenshots.exif">EXIF-панель</figcaption>
+        </figure>
+        <figure class="shot glass reveal">
+          <img src="assets/img/screenshot-context.png" alt="HEICLens context menu" loading="lazy" />
+          <figcaption data-i18n="screenshots.context">Контекстное меню</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="demo" class="section">
+      <div class="section-head reveal">
+        <span class="kicker" data-i18n="demo.kicker">Демо</span>
+        <h2 data-i18n="demo.title">Как это выглядит в движении</h2>
+        <p data-i18n="demo.subtitle">Открытие, листание, EXIF, контекстное меню, настройки и папки — всё плавно и локально.</p>
+      </div>
+      <figure class="demo-frame glass reveal">
+        <video autoplay muted loop playsinline preload="metadata" poster="assets/img/screenshot.png" aria-label="HEICLens demo">
+          <source src="assets/media/demo.webm" type="video/webm" />
+        </video>
+      </figure>
+    </section>
+
     <section id="how" class="section">
       <div class="section-head reveal">
         <span class="kicker" data-i18n="steps.kicker">Как это работает</span>
@@ -248,6 +291,7 @@
     <span>HEICLens · <span id="footVersion"></span></span>
     <span data-i18n="footer.made">Go + Wails · ImageMagick + libheif</span>
     <span data-i18n="footer.icon">Иконка: «Images pictures photos» — Laura Reen, CC BY 4.0</span>
+    <a href="changelog.html" data-i18n="nav.changelog">История</a>
     <a href="https://github.com/asmadeusx/HEICLens" rel="noopener" target="_blank" data-i18n="footer.license">MIT License</a>
   </footer>
 
