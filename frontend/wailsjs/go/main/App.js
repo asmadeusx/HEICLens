@@ -6,6 +6,10 @@ export function CheckUpdate() {
   return window['go']['main']['App']['CheckUpdate']();
 }
 
+export function CopyPath(arg1) {
+  return window['go']['main']['App']['CopyPath'](arg1);
+}
+
 export function FindLiveVideo(arg1) {
   return window['go']['main']['App']['FindLiveVideo'](arg1);
 }
@@ -56,6 +60,10 @@ export function OpenFileDialog() {
 
 export function OpenHEIC(arg1) {
   return window['go']['main']['App']['OpenHEIC'](arg1);
+}
+
+export function OpenInExplorer(arg1) {
+  return window['go']['main']['App']['OpenInExplorer'](arg1);
 }
 
 export function OpenWithSystem(arg1) {

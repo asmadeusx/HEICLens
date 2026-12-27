@@ -677,6 +677,31 @@ func (a *App) OpenWithSystem(path string) error {
 	return nil
 }
 
+// CopyPath копирует путь текущего файла в системный буфер обмена.
+func (a *App) CopyPath(path string) error {
+	if path == "" {
+		return &appError{Code: "copyFailed", Detail: "empty path"}
+	}
+	if a.ctx == nil {
+		return &appError{Code: "copyFailed", Detail: "app not started"}
+	}
+	if err := runtime.ClipboardSetText(a.ctx, path); err != nil {
+		return &appError{Code: "copyFailed", Detail: err.Error()}
+	}
+	return nil
+}
+
+// OpenInExplorer открывает проводник с выделением файла/папки.
+func (a *App) OpenInExplorer(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		return &appError{Code: "fileNotFound", Detail: path}
+	}
+	if err := revealInExplorer(path); err != nil {
+		return &appError{Code: "explorerFailed", Detail: err.Error()}
+	}
+	return nil
+}
+
 // Health возвращает список проблем окружения (кэш/движок) для показа при старте.
 func (a *App) Health() []string {
 	var issues []string

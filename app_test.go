@@ -140,6 +140,18 @@ func TestMetaCacheStampAndEviction(t *testing.T) {
 	}
 }
 
+func TestCopyPathAndExplorerValidation(t *testing.T) {
+	dir := t.TempDir()
+	app := NewApp(dir)
+	defer app.shutdown(context.Background())
+	if err := app.CopyPath(""); err == nil {
+		t.Fatal("empty path must fail")
+	}
+	if err := app.OpenInExplorer(filepath.Join(dir, "missing.heic")); err == nil {
+		t.Fatal("missing path must fail")
+	}
+}
+
 func TestAssetHandler(t *testing.T) {
 	dir := t.TempDir()
 	app := NewApp(dir)

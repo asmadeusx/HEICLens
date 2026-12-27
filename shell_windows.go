@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"os/exec"
 	"syscall"
 	"unsafe"
 )
@@ -34,4 +35,11 @@ func openWithSystem(path string) error {
 		return fmt.Errorf("ShellExecuteW failed (%d): %v", r, callErr)
 	}
 	return nil
+}
+
+// revealInExplorer открывает проводник с выделением файла (или саму папку).
+func revealInExplorer(path string) error {
+	cmd := exec.Command("explorer.exe", "/select,"+path)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return cmd.Start()
 }

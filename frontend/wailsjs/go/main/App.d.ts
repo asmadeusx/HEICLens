@@ -4,6 +4,8 @@ import {main} from '../models';
 
 export function CheckUpdate():Promise<main.UpdateInfo>;
 
+export function CopyPath(arg1:string):Promise<void>;
+
 export function FindLiveVideo(arg1:string):Promise<string>;
 
 export function GetExif(arg1:string):Promise<Record<string, string>>;
@@ -29,6 +31,8 @@ export function ListDir(arg1:string):Promise<Array<string>>;
 export function OpenFileDialog():Promise<string>;
 
 export function OpenHEIC(arg1:string):Promise<main.OpenResult>;
+
+export function OpenInExplorer(arg1:string):Promise<void>;
 
 export function OpenWithSystem(arg1:string):Promise<void>;
 

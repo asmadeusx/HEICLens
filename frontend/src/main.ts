@@ -3,7 +3,7 @@ import type { Key } from './i18n';
 import { toggleTheme } from './theme';
 import { checkForUpdates } from './update';
 import { localizeError } from './errors';
-import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health } from '../wailsjs/go/main/App';
+import { OpenHEIC, GetVersion, OpenFileDialog, SaveJPG, GetImage, GetImagePrefetch, GetFileStamp, ListDir, GetThumb, GetExif, GetFrameCount, FindLiveVideo, OpenWithSystem, Settings, IsDir, TakeOpenPath, Health, CopyPath, OpenInExplorer } from '../wailsjs/go/main/App';
 import { OnFileDrop, EventsOn } from '../wailsjs/runtime/runtime';
 import { openSettings } from './settings';
 
@@ -438,6 +438,7 @@ function resetViewerState() {
   stage.classList.add('hidden');
   nav.classList.add('hidden');
   dropzone.querySelector('.hint')?.classList.remove('hidden');
+  hideContextMenu();
   closeExifPanel();
   exifList.innerHTML = '';
   $('counter').textContent = '';
@@ -861,6 +862,51 @@ $('liveBadge').addEventListener('click', async () => {
 $('prevFrameBtn').addEventListener('click', () => stepFrame(-1));
 $('nextFrameBtn').addEventListener('click', () => stepFrame(1));
 
+// --- контекстное меню (ПКМ по изображению) ---
+const ctxMenu = $('ctxMenu');
+function hideContextMenu() {
+  ctxMenu.classList.add('hidden');
+}
+function showContextMenu(x: number, y: number) {
+  ctxMenu.classList.remove('hidden');
+  const r = ctxMenu.getBoundingClientRect();
+  ctxMenu.style.left = `${Math.min(x, window.innerWidth - r.width - 8)}px`;
+  ctxMenu.style.top = `${Math.min(y, window.innerHeight - r.height - 8)}px`;
+}
+stage.addEventListener('contextmenu', e => {
+  if (!currentPath) return;
+  e.preventDefault();
+  showContextMenu(e.clientX, e.clientY);
+});
+document.addEventListener('pointerdown', e => {
+  if (!ctxMenu.contains(e.target as Node)) hideContextMenu();
+});
+window.addEventListener('blur', hideContextMenu);
+window.addEventListener('resize', hideContextMenu);
+$('ctxSave').addEventListener('click', () => {
+  hideContextMenu();
+  $('saveBtn').click();
+});
+$('ctxCopy').addEventListener('click', async () => {
+  hideContextMenu();
+  if (!currentPath) return;
+  try {
+    await CopyPath(currentPath);
+    showToast(t('ctx.copied'), 'ok');
+  } catch (e) {
+    showError(localizeError(e));
+  }
+});
+$('ctxExplorer').addEventListener('click', async () => {
+  hideContextMenu();
+  if (!currentPath) return;
+  try {
+    await OpenInExplorer(currentPath);
+  } catch (e) {
+    showError(localizeError(e));
+  }
+});
+
 // --- удержание стрелок ---
 const STEP_MIN_MS = 90;
 let lastStepAt = 0;
@@ -954,6 +1000,7 @@ document.addEventListener('keydown', e => {
     case 'Escape':
       hideToast();
       closeExifPanel();
+      hideContextMenu();
       break;
   }
 });
