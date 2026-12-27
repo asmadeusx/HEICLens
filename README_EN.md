@@ -24,8 +24,9 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 - **Live Photo** — "Live" badge when a sibling `.MOV` exists; click opens the video in the system player.
 - **Multi-frame containers** — switch frames with the buttons under the photo, `PageUp`/`PageDown` or `[`/`]`.
 - **Fast preview** — a frame up to 2560px is prepared for display; full resolution loads on zoom/1:1; both served locally via URL without base64.
-- **Context menu** — right-click the photo: save as JPG, copy path, show in Explorer.
-- **EXIF panel** — camera, date, exposure, lens, color profile, container frame count; localized labels and formatting.
+- **Context menu** — right-click the photo: save JPG, rotate 90°, copy path, show in Explorer, move to Recycle Bin.
+- **Order & folders** — format filter and sorting, recent/favorite folders, folder auto-refresh and `F5`.
+- **EXIF panel** — camera, date, exposure, lens, color profile, container frame count; localized labels, formatting, copy properties, search and Main-only mode.
 - **Save as JPG** — export the current frame via the system dialog.
 - **Settings** — JPEG quality, cache limit, purge on exit, follow-system theme, slideshow interval.
 - **Themes & languages** — dark / light / system, RU / EN on the fly.
@@ -48,6 +49,7 @@ Portable HEIC / HEIF / AVIF / WEBP viewer for Windows. No Store, no codecs, no p
 | wheel / drag / dblclick | zoom at cursor / pan / 1:1 ↔ fit |
 | `F` / `V` | fullscreen / strip mode |
 | `PageUp / PageDown`, `[` / `]` | previous / next container frame |
+| `R` / `F5` | rotate 90° / refresh folder |
 | `Esc` | close toast and EXIF panel |
 
 ## Settings

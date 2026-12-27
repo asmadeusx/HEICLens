@@ -2,6 +2,27 @@
 
 Формат — [Keep a Changelog](https://keepachangelog.com/), версии — [SemVer](https://semver.org/).
 
+## [1.4.0] - 2026-12-27
+
+### Added
+- Автообновление списка папки через watcher (`folder-changed`) и ручное обновление по `F5`.
+- Недавние и избранные папки (кнопка 🗂), фильтр по формату (HEIC/HEIF, AVIF, WEBP) и сортировка (имя/тип) с сохранением выбора.
+- Поворот изображения на 90° (`R`, контекстное меню) с кэшем по кадру+повороту, включая превью и экспорт `SaveJPG`.
+- Удаление файла в корзину Windows с подтверждением (`SHFileOperationW`, FOF_ALLOWUNDO).
+- EXIF-панель: копирование всех свойств, поиск/фильтр, режим «Основные поля», клик по Live Photo открывает видео.
+- Playwright E2E-тесты UI (8 сценариев) и шаг `npm run e2e` в CI.
+- Лендинг: переключатель светлой/тёмной темы, страница `changelog.html` (история + планы), обновлённые скриншоты приложения, демо-видео `demo.webm`, favicon/apple-touch-icon/manifest, sitemap.xml и robots.txt.
+- Плавные переходы темы для всех поверхностей приложения, tabular-nums для счётчиков, стабильная ширина счётчика.
+
+### Changed
+- `magick.ConvertFrame`/`Preview` поддерживают поворот; `GetImage`/`GetPreview`/`SaveJPG` принимают rotation третьим аргументом.
+- `check-i18n.mjs` проверяет также placeholder/alt-ключи и все HTML-страницы лендинга.
+- Vitest ограничен `src/**/*.test.ts` (не подхватывает e2e-спеки).
+
+### Tests
+- Playwright: открытие/навигация/ленивые миниатюры, настройки без накопления обработчиков, EXIF+копирование+Live Photo, контекстное меню (поворот/путь/проводник/удаление), кадры/фильтр/сортировка/недавние, fallback превью, тема, watcher/F5.
+- Go: `TestDirFingerprintAndWatchFolder`, `TestDeleteFileValidation`, проверки rotation-интеграции.
+
 ## [1.3.1] - 2026-12-27
 
 ### Fixed
