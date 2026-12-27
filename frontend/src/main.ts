@@ -20,8 +20,12 @@ const viewer = $<HTMLImageElement>('viewer');
 const stage = $('stage');
 const nav = $('viewerNav');
 const filmstrip = $('filmstrip');
-const thumbEls = new Map<string, HTMLImageElement>();
-let thumbItems: { path: string; el: HTMLImageElement }[] = [];
+const thumbEls = new Map<string, HTMLElement>();
+let thumbItems: { path: string; el: HTMLElement }[] = [];
+let thumbObserver: IntersectionObserver | null = null;
+let thumbQueue: { path: string; el: HTMLElement; gen: number }[] = [];
+let thumbActive = 0;
+let thumbLoaded = 0;
 const exifPanel = $('exifPanel');
 const exifList = $('exifList');
 const stripModeBtn = $('stripModeBtn');
@@ -334,9 +338,13 @@ function applyNow(path: string, url: string) {
   hideSpinner();
   const n = items.length;
   if (n > 1 && pos >= 0) {
-    warm(items[(pos + 1) % n]);
-    warm(items[(pos - 1 + n) % n]);
-    warm(items[(pos + 2) % n]);
+    const seen = new Set<number>([pos]);
+    for (const d of [1, -1, 2]) {
+      const idx = (((pos + d) % n) + n) % n;
+      if (seen.has(idx)) continue;
+      seen.add(idx);
+      warm(items[idx]);
+    }
   }
   if (exifPanel.classList.contains('open')) scheduleExifRefresh();
   void checkLivePhoto(path);
@@ -464,7 +472,67 @@ async function open(path: string) {
   }
 }
 
-// --- лента миниатюр ---
+// --- лента миниатюр (ленивая загрузка по видимости) ---
+function hideThumbProgress() {
+  $('thumbProgress').classList.add('hidden');
+}
+
+function updateThumbProgress() {
+  const pill = $('thumbProgress');
+  if (thumbActive === 0 && thumbQueue.length === 0) {
+    pill.classList.add('hidden');
+    return;
+  }
+  pill.textContent = `${thumbLoaded} / ${items.length}`;
+  pill.classList.remove('hidden');
+}
+
+function stopThumbObserver() {
+  if (thumbObserver) {
+    thumbObserver.disconnect();
+    thumbObserver = null;
+  }
+}
+
+function pumpThumbs() {
+  while (thumbActive < 2 && thumbQueue.length > 0) {
+    const task = thumbQueue.shift()!;
+    if (task.gen !== fillGen) continue;
+    if (task.el.dataset.state === 'loaded' || task.el.dataset.state === 'loading') continue;
+    task.el.dataset.state = 'loading';
+    thumbActive++;
+    void GetThumb(task.path)
+      .then(url => {
+        if (task.gen !== fillGen) return;
+        let img = task.el.querySelector('img');
+        if (!img) {
+          img = document.createElement('img');
+          img.alt = baseOf(task.path);
+          img.draggable = false;
+          task.el.appendChild(img);
+        }
+        img.src = url;
+        task.el.dataset.state = 'loaded';
+        thumbLoaded++;
+      })
+      .catch(() => { task.el.dataset.state = 'failed'; })
+      .finally(() => {
+        thumbActive--;
+        pumpThumbs();
+        if (task.gen === fillGen) updateThumbProgress();
+      });
+  }
+  updateThumbProgress();
+}
+
+function enqueueThumb(path: string, el: HTMLElement) {
+  const st = el.dataset.state;
+  if (st === 'loaded' || st === 'loading' || st === 'queued') return;
+  el.dataset.state = 'queued';
+  thumbQueue.push({ path, el, gen: fillGen });
+  pumpThumbs();
+}
+
 function mountThumbs() {
   filmstrip.innerHTML = '';
   const frag = document.createDocumentFragment();
@@ -485,83 +553,60 @@ function renderFilmstrip() {
     return;
   }
   filmstrip.dataset.dir = key;
-  fillGen++; // останавливаем воркеров предыдущей папки
+  fillGen++; // инвалидируем старые запросы миниатюр
+  stopThumbObserver();
+  thumbQueue = [];
+  thumbLoaded = 0;
+  hideThumbProgress();
   thumbItems = [];
   thumbEls.clear();
-  $('thumbProgress').classList.add('hidden');
   if (items.length < 2) {
     filmstrip.innerHTML = '';
     filmstrip.classList.add('hidden');
     return;
   }
   filmstrip.classList.remove('hidden');
+  const hasIO = typeof IntersectionObserver !== 'undefined';
+  if (hasIO) {
+    thumbObserver = new IntersectionObserver(entries => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        const el = en.target as HTMLElement;
+        const path = el.dataset.path;
+        if (path) enqueueThumb(path, el);
+      }
+    }, { root: filmstrip, rootMargin: '240px' });
+  }
   items.forEach((p, i) => {
-    const img = document.createElement('img');
-    img.className = 'thumb';
-    img.alt = baseOf(p);
-    img.dataset.idx = String(i);
-    img.addEventListener('click', () => {
+    const slot = document.createElement('div');
+    slot.className = 'thumb';
+    slot.dataset.idx = String(i);
+    slot.dataset.path = p;
+    slot.setAttribute('role', 'option');
+    slot.setAttribute('aria-label', baseOf(p));
+    slot.title = baseOf(p);
+    slot.addEventListener('click', () => {
       stopSlideshow();
-      pos = Number(img.dataset.idx);
+      pos = Number(slot.dataset.idx);
       updateCounter();
       show(p);
     });
-    thumbEls.set(p, img);
-    thumbItems.push({ path: p, el: img });
+    thumbEls.set(p, slot);
+    thumbItems.push({ path: p, el: slot });
+    if (thumbObserver) thumbObserver.observe(slot);
+    else enqueueThumb(p, slot);
   });
   mountThumbs();
-  void fillThumbs(priorityOrder());
   syncFilmstripActive();
-}
-
-function priorityOrder(): string[] {
-  const n = items.length;
-  if (n === 0) return [];
-  const start = Math.max(pos, 0);
-  const order: string[] = [];
-  const seen = new Set<number>();
-  for (let d = 0; d < n; d++) {
-    for (const s of d === 0 ? [0] : [d, -d]) {
-      const i = (((start + s) % n) + n) % n;
-      if (!seen.has(i)) {
-        seen.add(i);
-        order.push(items[i]);
-      }
-    }
-  }
-  return order;
-}
-
-async function fillThumbs(paths: string[]) {
-  const gen = ++fillGen;
-  const queue = [...paths];
-  const total = queue.length;
-  let done = 0;
-  const pill = $('thumbProgress');
-  pill.classList.remove('hidden');
-  pill.textContent = `0 / ${total}`;
-  const workers = Array.from({ length: 2 }, async () => {
-    for (;;) {
-      if (gen !== fillGen) return;
-      const p = queue.shift();
-      if (!p) return;
-      try {
-        const url = await GetThumb(p);
-        if (gen !== fillGen) return;
-        const el = thumbEls.get(p);
-        if (el) el.src = url;
-      } catch { /* миниатюра не критична */ }
-      done++;
-      pill.textContent = `${done} / ${total}`;
-    }
-  });
-  await Promise.all(workers);
-  if (gen === fillGen) pill.classList.add('hidden');
 }
 
 function syncFilmstripActive() {
   const active = pos >= 0 ? items[pos] : undefined;
-  thumbEls.forEach((el, p) => el.classList.toggle('active', p === active));
+  thumbEls.forEach((el, p) => {
+    const on = p === active;
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
   if (stripMode === 'carousel') {
     mountThumbs();
   } else if (active) {
